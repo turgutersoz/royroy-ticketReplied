@@ -1,0 +1,792 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2024 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { Heading } from "@components/Heading";
+import { Margins } from "@components/margins";
+import { Paragraph } from "@components/Paragraph";
+import { OptionType, PluginNative } from "@utils/types";
+import {
+    Alerts,
+    Checkbox,
+    ColorPicker,
+    GuildRoleStore,
+    GuildStore,
+    IconUtils,
+    TextInput,
+    useEffect,
+    useState,
+    useStateFromStores,
+} from "@webpack/common";
+
+import { PLUGIN_VERSION } from "./version";
+
+type RepliedMap = Record<string, true>;
+type GuildMap = Record<string, true>;
+type RoleMap = Record<string, true>;
+export type TicketStyle = "subtle" | "bold" | "glow" | "neon";
+
+const PRESETS = [
+    "#57f287", "#3ba55d", "#00ff9c", "#faa61a", "#ed4245",
+    "#eb459e", "#5865f2", "#00b0f4", "#f47b67", "#9b59b6",
+    "#1abc9c", "#e67e22", "#f1c40f", "#2ecc71", "#3498db",
+];
+
+function hexToInt(hex: string, fallback = "#57f287") {
+    const cleaned = (hex || fallback).replace("#", "").slice(0, 6);
+    return parseInt(cleaned.padStart(6, "0"), 16);
+}
+
+function intToHex(color: number) {
+    return `#${(color >>> 0).toString(16).padStart(6, "0").slice(-6)}`;
+}
+
+function norm(s: string) {
+    return (s || "").toLocaleLowerCase("tr");
+}
+
+export function applyTicketTheme() {
+    const color = settings.store.highlightColor || "#57f287";
+    const attention = settings.store.attentionColor || "#faa61a";
+    const attentionOther = settings.store.attentionOtherColor || "#e8d44d";
+    const none = settings.store.noneColor || "#ed4245";
+    const staff = settings.store.staffColor || "#5865f2";
+    const button = settings.store.buttonColor || "#eb459e";
+    const buttonStaff = settings.store.buttonStaffColor || "#9b59b6";
+    const closed = settings.store.closedColor || "#80848e";
+    const style = (settings.store.effectStyle || "glow") as TicketStyle;
+    document.documentElement.style.setProperty("--vc-ticket-replied-color", color);
+    document.documentElement.style.setProperty("--vc-ticket-attention-color", attention);
+    document.documentElement.style.setProperty("--vc-ticket-attention-other-color", attentionOther);
+    document.documentElement.style.setProperty("--vc-ticket-none-color", none);
+    document.documentElement.style.setProperty("--vc-ticket-staff-color", staff);
+    document.documentElement.style.setProperty("--vc-ticket-button-color", button);
+    document.documentElement.style.setProperty("--vc-ticket-button-staff-color", buttonStaff);
+    document.documentElement.style.setProperty("--vc-ticket-closed-color", closed);
+    document.documentElement.dataset.vcTicketStyle = style;
+}
+
+function persist() {
+    // CUSTOM alanları Settings proxy üzerinden diske yazılır
+    settings.store.enabledGuilds = { ...(settings.store.enabledGuilds || {}) };
+    settings.store.staffRoles = { ...(settings.store.staffRoles || {}) };
+}
+
+function ColorBlock({
+    title,
+    description,
+    value,
+    fallback,
+    onChange,
+}: {
+    title: string;
+    description: string;
+    value: string;
+    fallback: string;
+    onChange: (hex: string) => void;
+}) {
+    return (
+        <div className="vc-ticket-replied-color-setting">
+            <Heading className={Margins.bottom8}>{title}</Heading>
+            <Paragraph className={Margins.bottom8}>{description}</Paragraph>
+            <ColorPicker
+                color={hexToInt(value, fallback)}
+                onChange={v => { if (v != null) onChange(intToHex(v)); }}
+                showEyeDropper={false}
+                suggestedColors={PRESETS}
+            />
+            <Paragraph className={Margins.top8} style={{ opacity: 0.7 }}>
+                Seçili: {value || fallback}
+            </Paragraph>
+        </div>
+    );
+}
+
+function HighlightColorSetting() {
+    const current = settings.use(["highlightColor"]).highlightColor || "#57f287";
+    return (
+        <ColorBlock
+            title="Sen cevapladın rengi"
+            description="Ticket'a sen yazdın ve son söz staff'ta."
+            value={current}
+            fallback="#57f287"
+            onChange={hex => {
+                settings.store.highlightColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function AttentionColorSetting() {
+    const current = settings.use(["attentionColor"]).attentionColor || "#faa61a";
+    return (
+        <ColorBlock
+            title="Senin ticketinde müşteri bekliyor rengi"
+            description="Ticket'ta en son sen cevap verdin, sonra müşteri yazdı (cevap senden bekleniyor)."
+            value={current}
+            fallback="#faa61a"
+            onChange={hex => {
+                settings.store.attentionColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function AttentionOtherColorSetting() {
+    const current = settings.use(["attentionOtherColor"]).attentionOtherColor || "#e8d44d";
+    return (
+        <ColorBlock
+            title="Başka staff'ın ticketinde müşteri bekliyor rengi"
+            description="Ticket'ta en son başka bir staff cevap verdi, sonra müşteri yazdı."
+            value={current}
+            fallback="#e8d44d"
+            onChange={hex => {
+                settings.store.attentionOtherColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function NoneColorSetting() {
+    const current = settings.use(["noneColor"]).noneColor || "#ed4245";
+    return (
+        <ColorBlock
+            title="Hiç cevap verilmedi rengi"
+            description="Ticket'a henüz hiçbir staff (sen dahil) yazmadı."
+            value={current}
+            fallback="#ed4245"
+            onChange={hex => {
+                settings.store.noneColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function StaffColorSetting() {
+    const current = settings.use(["staffColor"]).staffColor || "#5865f2";
+    return (
+        <ColorBlock
+            title="Başka staff cevapladı rengi"
+            description="Başka bir staff yazdı, sen yazmadın; son söz staff'ta."
+            value={current}
+            fallback="#5865f2"
+            onChange={hex => {
+                settings.store.staffColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function ButtonColorSetting() {
+    const current = settings.use(["buttonColor"]).buttonColor || "#eb459e";
+    return (
+        <ColorBlock
+            title="Kullanıcı butona bastı rengi (K)"
+            description="Son hareket: müşteri bir bot butonuna bastı (ör. Ödeme Sorunu)."
+            value={current}
+            fallback="#eb459e"
+            onChange={hex => {
+                settings.store.buttonColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function ButtonStaffColorSetting() {
+    const current = settings.use(["buttonStaffColor"]).buttonStaffColor || "#9b59b6";
+    return (
+        <ColorBlock
+            title="Yetkili butona bastı rengi (Y)"
+            description="Son hareket: bir yetkili (sen dahil) bot butonuna bastı."
+            value={current}
+            fallback="#9b59b6"
+            onChange={hex => {
+                settings.store.buttonStaffColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function ClosedColorSetting() {
+    const current = settings.use(["closedColor"]).closedColor || "#80848e";
+    return (
+        <ColorBlock
+            title="Kapanış mesajı atıldı rengi"
+            description="Staff kapanış mesajını attı, müşteri sonra yazmadı: ticket kapatılabilir."
+            value={current}
+            fallback="#80848e"
+            onChange={hex => {
+                settings.store.closedColor = hex;
+                applyTicketTheme();
+            }}
+        />
+    );
+}
+
+function GuildPickerSetting() {
+    const enabled = settings.use(["enabledGuilds"]).enabledGuilds || {};
+    const [query, setQuery] = useState("");
+    const guilds = useStateFromStores([GuildStore], () =>
+        Object.values(GuildStore.getGuilds()).sort((a, b) =>
+            a.name.localeCompare(b.name, "tr")
+        )
+    );
+
+    const filtered = !query.trim()
+        ? guilds
+        : guilds.filter(g => norm(g.name).includes(norm(query)) || g.id.includes(query.trim()));
+
+    const setEnabled = (next: GuildMap) => {
+        settings.store.enabledGuilds = next;
+        persist();
+    };
+
+    const toggle = (id: string, on: boolean) => {
+        const next = { ...enabled };
+        if (on) next[id] = true;
+        else delete next[id];
+        setEnabled(next);
+    };
+
+    return (
+        <div className="vc-ticket-replied-guild-setting">
+            <Heading className={Margins.bottom8}>Aktif sunucular</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Plugin yalnızca seçili sunucularda çalışır. Hiçbiri seçili değilse hiçbir yerde işaretlemez.
+            </Paragraph>
+            <TextInput
+                className={Margins.bottom8}
+                placeholder="Sunucu ara (isim veya ID)"
+                value={query}
+                onChange={setQuery}
+            />
+            <div className="vc-ticket-replied-guild-actions">
+                <button
+                    type="button"
+                    onClick={() => {
+                        const all: GuildMap = { ...enabled };
+                        for (const g of filtered) all[g.id] = true;
+                        setEnabled(all);
+                    }}
+                >
+                    {query.trim() ? "Filtrelenenleri seç" : "Tümünü seç"}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (!query.trim()) {
+                            setEnabled({});
+                            return;
+                        }
+                        const next = { ...enabled };
+                        for (const g of filtered) delete next[g.id];
+                        setEnabled(next);
+                    }}
+                >
+                    {query.trim() ? "Filtrelenenleri temizle" : "Temizle"}
+                </button>
+            </div>
+            <div className="vc-ticket-replied-guild-list">
+                {filtered.map(guild => {
+                    const checked = !!enabled[guild.id];
+                    const icon =
+                        IconUtils.getGuildIconURL({
+                            id: guild.id,
+                            icon: guild.icon,
+                            size: 48,
+                        }) ?? undefined;
+                    const initials = (guild.name || "?").slice(0, 2).toUpperCase();
+
+                    return (
+                        <label key={guild.id} className="vc-ticket-replied-guild-row">
+                            <Checkbox
+                                value={checked}
+                                onChange={(_, v) => toggle(guild.id, !!v)}
+                                size={20}
+                            />
+                            {icon ? (
+                                <img className="vc-ticket-replied-guild-icon" src={icon} alt="" />
+                            ) : (
+                                <span className="vc-ticket-replied-guild-icon vc-ticket-replied-guild-icon--fallback">
+                                    {initials}
+                                </span>
+                            )}
+                            <span>{guild.name}</span>
+                        </label>
+                    );
+                })}
+                {!filtered.length && (
+                    <Paragraph style={{ opacity: 0.7 }}>Sonuç yok.</Paragraph>
+                )}
+            </div>
+            <Paragraph className={Margins.top8} style={{ opacity: 0.7 }}>
+                Seçili: {Object.keys(enabled).length} sunucu
+                {query.trim() ? ` · Gösterilen: ${filtered.length}` : ""}
+            </Paragraph>
+        </div>
+    );
+}
+
+function StaffRolePickerSetting() {
+    const enabledGuilds = settings.use(["enabledGuilds"]).enabledGuilds || {};
+    const staffRoles = settings.use(["staffRoles"]).staffRoles || {};
+    const [query, setQuery] = useState("");
+
+    const guildIds = Object.keys(enabledGuilds);
+    const groups = useStateFromStores([GuildStore, GuildRoleStore], () => {
+        const out: { id: string; name: string; roles: { id: string; name: string; colorString: string | null; }[]; }[] = [];
+        for (const id of guildIds) {
+            const guild = GuildStore.getGuild(id);
+            if (!guild) continue;
+            const roles = GuildRoleStore.getSortedRoles(id)
+                .filter(r => r.id !== id)
+                .slice()
+                .reverse()
+                .map(r => ({ id: r.id, name: r.name, colorString: r.colorString ?? null }));
+            out.push({ id: guild.id, name: guild.name, roles });
+        }
+        return out;
+    });
+
+    const q = norm(query);
+    const filteredGroups = groups
+        .map(g => ({
+            ...g,
+            roles: !q
+                ? g.roles
+                : g.roles.filter(r =>
+                    norm(r.name).includes(q)
+                    || r.id.includes(query.trim())
+                    || norm(g.name).includes(q)
+                ),
+        }))
+        .filter(g => g.roles.length > 0 || (!q && true));
+
+    const setRoles = (next: RoleMap) => {
+        settings.store.staffRoles = next;
+        persist();
+    };
+
+    const toggle = (roleId: string, on: boolean) => {
+        const next = { ...staffRoles };
+        if (on) next[roleId] = true;
+        else delete next[roleId];
+        setRoles(next);
+    };
+
+    const visibleRoles = filteredGroups.flatMap(g => g.roles);
+
+    return (
+        <div className="vc-ticket-replied-guild-setting">
+            <Heading className={Margins.bottom8}>Staff rolleri</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Bu rollere sahip üyeler staff sayılır (yetki kontrolüne ek). Önce yukarıdan sunucu seç.
+            </Paragraph>
+            {!guildIds.length ? (
+                <Paragraph style={{ opacity: 0.7 }}>Önce en az bir aktif sunucu seç.</Paragraph>
+            ) : (
+                <>
+                    <TextInput
+                        className={Margins.bottom8}
+                        placeholder="Rol ara (isim, sunucu veya ID)"
+                        value={query}
+                        onChange={setQuery}
+                    />
+                    <div className="vc-ticket-replied-guild-actions">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const next = { ...staffRoles };
+                                for (const r of visibleRoles) next[r.id] = true;
+                                setRoles(next);
+                            }}
+                        >
+                            {query.trim() ? "Filtrelenenleri seç" : "Görünenleri seç"}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!query.trim()) {
+                                    setRoles({});
+                                    return;
+                                }
+                                const next = { ...staffRoles };
+                                for (const r of visibleRoles) delete next[r.id];
+                                setRoles(next);
+                            }}
+                        >
+                            {query.trim() ? "Filtrelenenleri temizle" : "Rolleri temizle"}
+                        </button>
+                    </div>
+                    {filteredGroups.map(group => (
+                        <div key={group.id} className="vc-ticket-replied-role-guild">
+                            <Heading className={Margins.bottom8}>{group.name}</Heading>
+                            <div className="vc-ticket-replied-guild-list">
+                                {group.roles.map(role => {
+                                    const checked = !!staffRoles[role.id];
+                                    const color = role.colorString || "#99aab5";
+                                    return (
+                                        <label key={role.id} className="vc-ticket-replied-guild-row">
+                                            <Checkbox
+                                                value={checked}
+                                                onChange={(_, v) => toggle(role.id, !!v)}
+                                                size={20}
+                                            />
+                                            <span
+                                                className="vc-ticket-replied-role-dot"
+                                                style={{ background: color }}
+                                            />
+                                            <span style={{ color }}>{role.name}</span>
+                                        </label>
+                                    );
+                                })}
+                                {!group.roles.length && (
+                                    <Paragraph style={{ opacity: 0.7 }}>Sonuç yok.</Paragraph>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </>
+            )}
+            <Paragraph className={Margins.top8} style={{ opacity: 0.7 }}>
+                Seçili: {Object.keys(staffRoles).length} rol
+                {query.trim() ? ` · Gösterilen: ${visibleRoles.length}` : ""}
+            </Paragraph>
+        </div>
+    );
+}
+
+const UpdateNative = () => VencordNative.pluginHelpers.TicketReplied as PluginNative<typeof import("./native")>;
+
+function UpdatePanel() {
+    const [busy, setBusy] = useState(false);
+    const [newer, setNewer] = useState(false);
+    const [status, setStatus] = useState(`Kurulu sürüm: ${PLUGIN_VERSION}`);
+
+    const check = async () => {
+        setBusy(true);
+        try {
+            const info = await UpdateNative().checkPluginUpdate({ currentVersion: PLUGIN_VERSION });
+            setNewer(!!info.newer);
+            setStatus(info.newer
+                ? `Yeni sürüm var: ${info.remoteVersion} (kurulu: ${info.currentVersion})${info.notes ? " — " + info.notes : ""}`
+                : `Güncel: ${info.currentVersion}`);
+        } catch (e: any) {
+            setNewer(false);
+            setStatus("Kontrol başarısız: " + (e?.message ?? e));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const install = () => {
+        Alerts.show({
+            title: "TicketReplied güncelle",
+            body: "GitHub'daki yeni sürüm indirilecek, Vencord yeniden derlenecek ve açık Discord istemcileri kapanıp tekrar açılacak.",
+            confirmText: "Güncelle",
+            cancelText: "Vazgeç",
+            onConfirm: async () => {
+                setBusy(true);
+                setStatus("Güncelleme indiriliyor...");
+                try {
+                    const res = await UpdateNative().installPluginUpdate({ currentVersion: PLUGIN_VERSION });
+                    if (!res?.ok) {
+                        setNewer(false);
+                        setStatus(res?.reason === "already-latest" ? `Güncel: ${PLUGIN_VERSION}` : "Güncelleme başlatılamadı");
+                        setBusy(false);
+                        return;
+                    }
+                    setStatus("Güncelleme hazır. Discord kapanıp yeniden derlenecek...");
+                    await UpdateNative().quitDiscordForUpdate();
+                } catch (e: any) {
+                    setBusy(false);
+                    setStatus("Güncelleme başarısız: " + (e?.message ?? e));
+                }
+            }
+        });
+    };
+
+    useEffect(() => { void check(); }, []);
+
+    return (
+        <div className="vc-ticket-replied-update">
+            <Heading className={Margins.bottom8}>TicketReplied güncelleme</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Kaynak: github.com/turgutersoz/royroy-ticketReplied
+            </Paragraph>
+            <Paragraph className={Margins.bottom8}>{status}</Paragraph>
+            <div className="vc-ticket-replied-update-actions">
+                <Button size="small" variant="secondary" disabled={busy} onClick={() => { void check(); }}>
+                    Güncellemeyi kontrol et
+                </Button>
+                <Button size="small" variant="primary" disabled={busy || !newer} onClick={install}>
+                    Güncelle
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+export const settings = definePluginSettings({
+    updateUI: {
+        type: OptionType.COMPONENT,
+        component: UpdatePanel,
+    },
+    // UI — değer tutmaz, CUSTOM store'u düzenler
+    enabledGuildsUI: {
+        type: OptionType.COMPONENT,
+        component: GuildPickerSetting,
+    },
+    staffRolesUI: {
+        type: OptionType.COMPONENT,
+        component: StaffRolePickerSetting,
+    },
+    prefix: {
+        type: OptionType.STRING,
+        description: "İşaretlenecek kanal adı öneki (küçük/büyük harf duyarsız)",
+        default: "ticket-",
+    },
+    requireNumber: {
+        type: OptionType.BOOLEAN,
+        description: "Sadece önekten sonra numara gelen kanallar (ticket-123). ticket-olustur gibi kanalları atlar",
+        default: true,
+    },
+    showNone: {
+        type: OptionType.BOOLEAN,
+        description: "Hiç cevap verilmeyen ticket'ları kırmızı göster",
+        default: true,
+    },
+    noneColorUI: {
+        type: OptionType.COMPONENT,
+        component: NoneColorSetting,
+    },
+    highlightColorUI: {
+        type: OptionType.COMPONENT,
+        component: HighlightColorSetting,
+    },
+    staffColorUI: {
+        type: OptionType.COMPONENT,
+        component: StaffColorSetting,
+    },
+    attentionColorUI: {
+        type: OptionType.COMPONENT,
+        component: AttentionColorSetting,
+    },
+    attentionOtherColorUI: {
+        type: OptionType.COMPONENT,
+        component: AttentionOtherColorSetting,
+    },
+    showButton: {
+        type: OptionType.BOOLEAN,
+        description: "Son hareket bot butonuna basılmaksa ayrı renkte göster",
+        default: true,
+    },
+    buttonColorUI: {
+        type: OptionType.COMPONENT,
+        component: ButtonColorSetting,
+    },
+    buttonStaffColorUI: {
+        type: OptionType.COMPONENT,
+        component: ButtonStaffColorSetting,
+    },
+    usePermissionStaff: {
+        type: OptionType.BOOLEAN,
+        description: "Yetki ile staff say (yönetici / mesaj yönet / kick-ban vb.)",
+        default: true,
+    },
+    effectStyle: {
+        type: OptionType.SELECT,
+        description: "Kanal listesi görünüm stili",
+        options: [
+            { label: "Subtle — ince çizgi + dolgu", value: "subtle" },
+            { label: "Bold — kalın kenar + dolgu", value: "bold" },
+            { label: "Glow — parıltı + nabız ikon", value: "glow", default: true },
+            { label: "Neon — güçlü glow + outline", value: "neon" },
+        ],
+        onChange: () => applyTicketTheme(),
+    },
+    showClosed: {
+        type: OptionType.BOOLEAN,
+        description: "Kapanış mesajı atılan ticket'ları ayrı renkte göster",
+        default: true,
+    },
+    closingPhrases: {
+        type: OptionType.STRING,
+        description: "Kapanış mesajı sayılacak ifadeler (virgülle ayır; büyük/küçük harf ve kesme işareti önemsiz)",
+        default: "ticketı sonlandırıyorum, ticketi sonlandırıyorum, için kapatıyorum, tekrar ticket açabilirsiniz, yeniden ticket açabilirsiniz",
+    },
+    botClosingPhrases: {
+        type: OptionType.STRING,
+        description: "Botun otomatik kapanış/sonlandırma mesajı sayılacak ifadeler (embed/kart metninden; virgülle ayır)",
+        default: "sonlandırılacaktır, ticket yanıt bekleniyor, yeniden ticket oluşturabilirsiniz",
+    },
+    ticketAutoClose: {
+        type: OptionType.BOOLEAN,
+        description: "⚙️ OTOMATİK KAPATMA: senin /close ile kapattığın tickette otomatik Transcript al (onay beklenir, silme AYRI anahtarda)",
+        default: false,
+    },
+    ticketAutoDelete: {
+        type: OptionType.BOOLEAN,
+        description: "🗑️ OTOMATİK SİL: Transcript 'saved' onayı GELİNCE ticketi otomatik sil (GERİ ALINAMAZ). Önce üstteki ile transcript'i test et, güvenince aç.",
+        default: false,
+    },
+    ttTranscriptSavedPhrase: {
+        type: OptionType.STRING,
+        description: "Transcript'in alındığını doğrulayan ifade (bu görülmeden ASLA silinmez)",
+        default: "transcript saved to",
+    },
+    ttTranscriptLabel: {
+        type: OptionType.STRING,
+        description: "Transcript düğmesinin yazısı (Ticket Tool paneli)",
+        default: "Transcript",
+    },
+    ttDeleteLabel: {
+        type: OptionType.STRING,
+        description: "Sil düğmesinin yazısı (Ticket Tool paneli)",
+        default: "Delete",
+    },
+    ttTimeoutSec: {
+        type: OptionType.STRING,
+        description: "Transcript onayı için en fazla bekleme (saniye). Süre dolarsa silme YAPILMAZ.",
+        default: "25",
+    },
+    ttClosedPrefix: {
+        type: OptionType.STRING,
+        description: "Kapatılan ticket kanalının adının başı (Ticket Tool /close sonrası kanalı böyle adlandırır)",
+        default: "closed",
+    },
+    ttBackupBeforeDelete: {
+        type: OptionType.BOOLEAN,
+        description: "💾 SİLMEDEN ÖNCE YEDEKLE: Ticket Tool transcript dosyasını diske indir; yedek alınamazsa ticket SİLİNMEZ (ne olur ne olmaz)",
+        default: true,
+    },
+    ttBackupDir: {
+        type: OptionType.STRING,
+        description: "Yedek klasörü (boş = Masaüstü\\ticket-yedek). Tam yol yazabilirsin, ör: D:\\ticket-yedek",
+        default: "",
+    },
+    closedColorUI: {
+        type: OptionType.COMPONENT,
+        component: ClosedColorSetting,
+    },
+    showAvatar: {
+        type: OptionType.BOOLEAN,
+        description: "İkon yerine son yazan / butona basan kişinin profil fotoğrafını göster",
+        default: true,
+    },
+    showTime: {
+        type: OptionType.BOOLEAN,
+        description: "Son hareketten bu yana geçen süreyi göster (12dk, 3sa)",
+        default: true,
+    },
+    waitWarnMinutes: {
+        type: OptionType.NUMBER,
+        description: "Müşteri bu kadar dakikadan uzun beklerse süreyi kırmızı ve yanıp sönen yap",
+        default: 30,
+    },
+    showCard: {
+        type: OptionType.BOOLEAN,
+        description: "Satırın üzerine gelince son hareketleri gösteren bilgi kartı",
+        default: true,
+    },
+    showCounter: {
+        type: OptionType.BOOLEAN,
+        description: "Sunucu adının ve ticket kategorisinin yanında durum sayacı göster",
+        default: true,
+    },
+    sidebarSortBar: {
+        type: OptionType.BOOLEAN,
+        description: "Ticket kategorisi başlığı altında sıralama çubuğu göster (numara / son cevaba göre yeni-eski). Not: Discord güncellemelerinde etkisiz kalabilir.",
+        default: true,
+    },
+    deskMode: {
+        type: OptionType.BOOLEAN,
+        description: "Ticket masası: solda sadece staff'ın cevap verdiği ticketler, sağ panelde cevapsız ticketler (sunucu adının yanındaki 'Masa' düğmesiyle de açılır)",
+        default: false,
+    },
+    deskOnlyMine: {
+        type: OptionType.BOOLEAN,
+        description: "Ticket masasında solda sadece senin ticketlerin görünsün (son cevap veren staff sensen). Kapalıysa her staff'ın baktığı ticketler görünür",
+        default: true,
+    },
+    deskHidePinned: {
+        type: OptionType.BOOLEAN,
+        description: "Ticket masasında kategorisiz (📌 sabitlenmiş/önemli) ticketleri gizle — bunlarla üst yetkililer ilgileniyor",
+        default: true,
+    },
+    deskPanelWidth: {
+        type: OptionType.SLIDER,
+        description: "Ticket masası sağ panel genişliği (px)",
+        markers: [260, 300, 340, 380, 420],
+        default: 320,
+        stickToMarkers: false,
+    },
+    showIcon: {
+        type: OptionType.BOOLEAN,
+        description: "Kanal adının yanında onay ikonu göster",
+        default: true,
+    },
+
+    // Kalıcı veriler (CUSTOM — restart'ta silinmez)
+    enabledGuilds: {
+        type: OptionType.CUSTOM,
+        default: {} as GuildMap,
+    },
+    staffRoles: {
+        type: OptionType.CUSTOM,
+        default: {} as RoleMap,
+    },
+    highlightColor: {
+        type: OptionType.CUSTOM,
+        default: "#57f287",
+    },
+    attentionColor: {
+        type: OptionType.CUSTOM,
+        default: "#faa61a",
+    },
+    attentionOtherColor: {
+        type: OptionType.CUSTOM,
+        default: "#e8d44d",
+    },
+    noneColor: {
+        type: OptionType.CUSTOM,
+        default: "#ed4245",
+    },
+    staffColor: {
+        type: OptionType.CUSTOM,
+        default: "#5865f2",
+    },
+    buttonColor: {
+        type: OptionType.CUSTOM,
+        default: "#eb459e",
+    },
+    buttonStaffColor: {
+        type: OptionType.CUSTOM,
+        default: "#9b59b6",
+    },
+    closedColor: {
+        type: OptionType.CUSTOM,
+        default: "#80848e",
+    },
+    // Sidebar ticket sıralama modu: "number" | "reply-new" | "reply-old"
+    sidebarSort: {
+        type: OptionType.CUSTOM,
+        default: "number",
+    },
+    // Eski sürümden kalma; artık kullanılmıyor (başlangıçta temizlenir)
+    repliedChannels: {
+        type: OptionType.CUSTOM,
+        default: {} as RepliedMap,
+    },
+});

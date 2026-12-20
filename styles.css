@@ -1,0 +1,1541 @@
+.vc-ticket-replied-marker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 6px;
+    flex-shrink: 0;
+    --vc-tc: var(--vc-ticket-active-color, var(--vc-ticket-replied-color, #57f287));
+}
+
+/* Avatar kapali iken eski yuvarlak ikon */
+.vc-ticket-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    color: #fff;
+    background: var(--vc-tc);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--vc-tc) 40%, transparent);
+}
+
+.vc-ticket-icon svg {
+    width: 11px;
+    height: 11px;
+}
+
+/* Son hareket edenin avatari, kenari durum renginde */
+.vc-ticket-avatar {
+    position: relative;
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+}
+
+.vc-ticket-avatar img {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--vc-tc);
+    object-fit: cover;
+}
+
+.vc-ticket-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    min-width: 11px;
+    height: 11px;
+    padding: 0 1px;
+    border-radius: 6px;
+    background: var(--vc-tc);
+    color: #fff;
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 11px;
+    text-align: center;
+    box-shadow: 0 0 0 1.5px var(--background-base-lower, #1e1f22);
+}
+
+/* Gecen sure */
+.vc-ticket-time {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.85;
+    color: color-mix(in srgb, var(--vc-tc) 55%, #ffffff);
+    white-space: nowrap;
+}
+
+.vc-ticket-urgent .vc-ticket-time,
+.vc-ticket-card-ago.vc-ticket-urgent {
+    color: #ff5a5f !important;
+    opacity: 1;
+    font-weight: 800;
+}
+
+.vc-ticket-urgent .vc-ticket-avatar img,
+.vc-ticket-urgent .vc-ticket-icon {
+    animation: vc-ticket-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes vc-ticket-pulse {
+    0%, 100% { box-shadow: 0 0 0 2px var(--vc-tc); }
+    50% { box-shadow: 0 0 0 2px var(--vc-tc), 0 0 8px 3px color-mix(in srgb, #ff5a5f 70%, transparent); }
+}
+
+.vc-ticket-replied-marker.vc-ticket-replied-marker--hidden {
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    box-shadow: none;
+    background: transparent;
+}
+
+/* Satir rengi (duruma gore) */
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="mine"]) {
+    --vc-ticket-active-color: var(--vc-ticket-replied-color, #57f287);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="staff"]) {
+    --vc-ticket-active-color: var(--vc-ticket-staff-color, #5865f2);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="awaiting"]) {
+    --vc-ticket-active-color: var(--vc-ticket-attention-color, #faa61a);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="awaiting"][data-owner="other"]) {
+    --vc-ticket-active-color: var(--vc-ticket-attention-other-color, #e8d44d);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="button"]) {
+    --vc-ticket-active-color: var(--vc-ticket-button-color, #eb459e);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="button"][data-by="staff"]) {
+    --vc-ticket-active-color: var(--vc-ticket-button-staff-color, #9b59b6);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="closed"]) {
+    --vc-ticket-active-color: var(--vc-ticket-closed-color, #80848e);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-state="none"]) {
+    --vc-ticket-active-color: var(--vc-ticket-none-color, #ed4245);
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker) > [class*="link"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker) [class*="link"][class*="wrapper"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker) a[class*="link"] {
+    position: relative;
+    border-radius: 8px;
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker) [class*="channelName"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker) [class*="name_"] {
+    color: color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 70%, #ffffff) !important;
+    font-weight: 700;
+}
+
+/* Subtle */
+html[data-vc-ticket-style="subtle"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) > [class*="link"],
+html[data-vc-ticket-style="subtle"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) a[class*="link"] {
+    box-shadow: inset 4px 0 0 var(--vc-ticket-active-color, #57f287);
+    background: color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 22%, transparent);
+}
+
+/* Bold */
+html[data-vc-ticket-style="bold"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) > [class*="link"],
+html[data-vc-ticket-style="bold"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) a[class*="link"] {
+    box-shadow:
+        inset 5px 0 0 var(--vc-ticket-active-color, #57f287),
+        inset 0 0 0 1px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 45%, transparent);
+    background: color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 30%, transparent);
+}
+
+/* Glow */
+html[data-vc-ticket-style="glow"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) > [class*="link"],
+html[data-vc-ticket-style="glow"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) a[class*="link"] {
+    box-shadow:
+        inset 5px 0 0 var(--vc-ticket-active-color, #57f287),
+        0 0 14px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 40%, transparent);
+    background: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 38%, transparent),
+        color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 10%, transparent) 65%,
+        transparent
+    );
+}
+
+/* Neon */
+html[data-vc-ticket-style="neon"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) > [class*="link"],
+html[data-vc-ticket-style="neon"] [class*="containerDefault"]:has(.vc-ticket-replied-marker) a[class*="link"] {
+    box-shadow:
+        inset 5px 0 0 var(--vc-ticket-active-color, #57f287),
+        0 0 10px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 55%, transparent);
+    background: color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 34%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 55%, transparent);
+    outline-offset: -1px;
+}
+
+/* İçinde BULUNDUĞUN (açık) ticket: tüm stillerin üstünde, çok belirgin + yumuşak yanıp sönme */
+@keyframes vc-ticket-selected-pulse {
+    0%, 100% {
+        box-shadow:
+            inset 6px 0 0 var(--vc-ticket-active-color, #57f287),
+            inset 0 0 0 2px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 80%, transparent),
+            0 0 8px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 40%, transparent);
+    }
+    50% {
+        box-shadow:
+            inset 6px 0 0 var(--vc-ticket-active-color, #57f287),
+            inset 0 0 0 2px var(--vc-ticket-active-color, #57f287),
+            0 0 22px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 90%, transparent);
+    }
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-selected="1"]) > [class*="link"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-selected="1"]) [class*="link"][class*="wrapper"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-selected="1"]) a[class*="link"] {
+    background: color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 48%, transparent) !important;
+    outline: 2px solid var(--vc-ticket-active-color, #57f287);
+    outline-offset: -2px;
+    animation: vc-ticket-selected-pulse 1.4s ease-in-out infinite;
+}
+
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-selected="1"]) [class*="channelName"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-selected="1"]) [class*="name_"] {
+    color: #fff !important;
+    text-shadow: 0 0 6px color-mix(in srgb, var(--vc-ticket-active-color, #57f287) 80%, transparent);
+}
+
+.vc-ticket-replied-color-setting,
+.vc-ticket-replied-guild-setting {
+    padding: 4px 0 8px;
+}
+
+.vc-ticket-replied-guild-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow: auto;
+    padding: 4px 2px;
+}
+
+.vc-ticket-replied-guild-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.vc-ticket-replied-guild-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 30%;
+    object-fit: cover;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    flex-shrink: 0;
+}
+
+.vc-ticket-replied-guild-icon--fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.vc-ticket-replied-guild-actions {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.vc-ticket-replied-guild-actions button {
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: inherit;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+.vc-ticket-replied-role-guild {
+    margin-bottom: 12px;
+}
+
+.vc-ticket-replied-role-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.vc-ticket-replied-letter {
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+/* ---------- Satir uzeri bilgi karti ---------- */
+.vc-ticket-card {
+    position: fixed;
+    z-index: 10000;
+    width: 290px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--background-floating, #111214);
+    color: var(--text-default, #dbdee1);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+    border-left: 4px solid var(--vc-card-c, #57f287);
+    pointer-events: none;
+    font-size: 13px;
+}
+
+.vc-ticket-card[data-state="mine"] { --vc-card-c: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-card[data-state="staff"] { --vc-card-c: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-card[data-state="awaiting"] { --vc-card-c: var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-card[data-state="awaiting"][data-owner="other"] { --vc-card-c: var(--vc-ticket-attention-other-color, #e8d44d); }
+.vc-ticket-card[data-state="none"] { --vc-card-c: var(--vc-ticket-none-color, #ed4245); }
+.vc-ticket-card[data-state="closed"] { --vc-card-c: var(--vc-ticket-closed-color, #80848e); }
+.vc-ticket-card[data-state="button"] { --vc-card-c: var(--vc-ticket-button-color, #eb459e); }
+.vc-ticket-card[data-state="button"][data-by="staff"] { --vc-card-c: var(--vc-ticket-button-staff-color, #9b59b6); }
+
+.vc-ticket-card-title {
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-card-state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--vc-card-c);
+    margin-bottom: 8px;
+}
+
+.vc-ticket-card-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--vc-card-c);
+    flex-shrink: 0;
+}
+
+.vc-ticket-card-ago {
+    color: var(--text-muted, #949ba4);
+    font-weight: 500;
+}
+
+.vc-ticket-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-top: 1px solid rgb(255 255 255 / 8%);
+    padding-top: 8px;
+}
+
+.vc-ticket-card-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-ticket-card-row img,
+.vc-ticket-card-noav {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: rgb(255 255 255 / 10%);
+}
+
+.vc-ticket-card-row[data-kind="user"] img { box-shadow: 0 0 0 2px var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-card-row[data-kind="staff"] img { box-shadow: 0 0 0 2px var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-card-row[data-kind="me"] img { box-shadow: 0 0 0 2px var(--vc-ticket-replied-color, #57f287); }
+
+.vc-ticket-card-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-ticket-card-time {
+    color: var(--text-muted, #949ba4);
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+/* ---------- Sayac ---------- */
+.vc-ticket-counter {
+    display: inline-flex;
+    gap: 3px;
+    margin-left: 6px;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+.vc-ticket-counter[data-where="category"] {
+    margin-left: auto;
+    padding-right: 4px;
+}
+
+.vc-ticket-counter-pill {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
+    color: #fff;
+    background: var(--vc-pill, #555);
+}
+
+.vc-ticket-counter-pill[data-k="none"] { --vc-pill: var(--vc-ticket-none-color, #ed4245); }
+.vc-ticket-counter-pill[data-k="awaiting"] { --vc-pill: var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-counter-pill[data-k="awaiting-other"] { --vc-pill: var(--vc-ticket-attention-other-color, #e8d44d); color: #222; }
+.vc-ticket-counter-pill[data-k="button-user"] { --vc-pill: var(--vc-ticket-button-color, #eb459e); }
+.vc-ticket-counter-pill[data-k="button-staff"] { --vc-pill: var(--vc-ticket-button-staff-color, #9b59b6); }
+.vc-ticket-counter-pill[data-k="staff"] { --vc-pill: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-counter-pill[data-k="mine"] { --vc-pill: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-counter-pill[data-k="closed"] { --vc-pill: var(--vc-ticket-closed-color, #80848e); }
+
+/* ---------------------------------------------------------------- ticket masası */
+
+.vc-ticket-desk-toggle {
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    color: var(--text-muted, #b5bac1);
+    border: 1px solid var(--background-modifier-accent, #4e5058);
+    background: transparent;
+    transition: background 0.15s, color 0.15s;
+}
+
+.vc-ticket-desk-toggle:hover {
+    color: var(--header-primary, #fff);
+}
+
+.vc-ticket-desk-toggle[data-on="1"] {
+    color: #fff;
+    background: var(--brand-500, #5865f2);
+    border-color: var(--brand-500, #5865f2);
+}
+
+/* Solda: sadece senin ticketlerin (ayara göre: staff'ın baktığı tüm ticketler) + onların kategorileri */
+html[data-vc-ticket-desk] #channels [class*="containerDefault"]:not(:has(.vc-ticket-replied-marker[data-desk="1"])):not(:has([data-vc-desk-cat])) {
+    display: none !important;
+}
+
+/* Sohbet alanını sağ panel kadar daralt (Discord sayfaya sabit genişlik verdiği için boşluk üst kutuda açılır;
+   böylece mesaj kutusu düğmeleri ve arama çubuğu panelin altında kalmaz) */
+html[data-vc-ticket-desk] [class*="content_"]:has(> [class*="sidebar_"] + [class*="page_"]) {
+    padding-right: var(--vc-ticket-desk-width, 320px);
+    box-sizing: border-box;
+}
+
+html[data-vc-ticket-desk] [class*="sidebar_"] + [class*="page_"] {
+    min-width: 0;
+}
+
+.vc-ticket-desk-panel {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    width: var(--vc-ticket-desk-width, 320px);
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    background: var(--background-secondary, #2b2d31);
+    border-left: 1px solid var(--background-modifier-accent, #3f4147);
+    color: var(--text-normal, #dbdee1);
+    font-family: var(--font-primary);
+}
+
+.vc-ticket-desk-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 2px;
+}
+
+/* sağ panel sekmeleri: Cevapsızlar | Tüm ticketler */
+.vc-ticket-desk-tabs {
+    display: flex;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.vc-ticket-desk-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 0;
+    border-radius: 6px 6px 0 0;
+    padding: 6px 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--interactive-normal, #b5bac1);
+    background: transparent;
+    border-bottom: 2px solid transparent;
+}
+
+.vc-ticket-desk-tab:hover {
+    color: var(--interactive-hover, #fff);
+    background: var(--background-modifier-hover, #ffffff10);
+}
+
+.vc-ticket-desk-tab[data-on="1"] {
+    color: var(--header-primary, #f2f3f5);
+    border-bottom-color: var(--brand-500, #5865f2);
+}
+
+.vc-ticket-desk-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--header-primary, #f2f3f5);
+}
+
+.vc-ticket-desk-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    color: #fff;
+    background: var(--vc-ticket-none-color, #ed4245);
+}
+
+.vc-ticket-desk-close {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--interactive-normal, #b5bac1);
+    font-size: 14px;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.vc-ticket-desk-close:hover {
+    color: var(--interactive-hover, #fff);
+    background: var(--background-modifier-hover, #ffffff14);
+}
+
+.vc-ticket-desk-sub {
+    padding: 0 12px 8px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+    border-bottom: 1px solid var(--background-modifier-accent, #3f4147);
+}
+
+.vc-ticket-desk-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.vc-ticket-desk-empty {
+    padding: 24px 8px;
+    text-align: center;
+    color: var(--text-muted, #949ba4);
+    font-size: 13px;
+}
+
+.vc-ticket-desk-item {
+    display: flex;
+    gap: 8px;
+    padding: 5px 7px;
+    margin-bottom: 3px;
+    border-radius: 6px;
+    cursor: pointer;
+    border-left: 3px solid var(--vc-ticket-none-color, #ed4245);
+    background: var(--background-primary, #313338);
+}
+
+/* Tüm ticketler sekmesi: her durum kendi rengiyle (sol kenar çizgisi) */
+.vc-ticket-desk-item[data-state="mine"]     { border-left-color: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-desk-item[data-state="staff"]    { border-left-color: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-desk-item[data-state="awaiting"] { border-left-color: var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-desk-item[data-state="awaiting"][data-owner="other"] { border-left-color: var(--vc-ticket-attention-other-color, #e8d44d); }
+.vc-ticket-desk-item[data-state="closed"]   { border-left-color: var(--vc-ticket-closed-color, #80848e); }
+.vc-ticket-desk-item[data-state="none"]     { border-left-color: var(--vc-ticket-none-color, #ed4245); }
+
+.vc-ticket-desk-item[data-state="button"] {
+    border-left-color: var(--vc-ticket-button-color, #eb459e);
+}
+.vc-ticket-desk-item[data-state="button"][data-by="staff"] { border-left-color: var(--vc-ticket-button-staff-color, #9b59b6); }
+
+.vc-ticket-desk-item:hover {
+    background: var(--background-modifier-hover, #393c41);
+}
+
+.vc-ticket-desk-item[data-selected="1"] {
+    background: var(--background-modifier-selected, #404249);
+}
+
+.vc-ticket-desk-av {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    object-fit: cover;
+}
+
+.vc-ticket-desk-av--none {
+    background: var(--background-modifier-accent, #4e5058);
+}
+
+.vc-ticket-desk-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.vc-ticket-desk-line {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.vc-ticket-desk-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--header-primary, #f2f3f5);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-desk-ago {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted, #949ba4);
+    flex-shrink: 0;
+}
+
+.vc-ticket-desk-item[data-urgent="1"] .vc-ticket-desk-ago {
+    color: var(--vc-ticket-none-color, #ed4245);
+}
+
+.vc-ticket-desk-who {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-ticket-desk-preview {
+    margin-top: 1px;
+    font-size: 13px;
+    line-height: 16px;
+    color: var(--text-normal, #dbdee1);
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.vc-ticket-pin {
+    font-size: 10px;
+    margin-right: 2px;
+    opacity: 0.85;
+    flex-shrink: 0;
+}
+
+/* Bot otomatik kapanış mesajından algılanan ticket: sol işarette küçük "bot" etiketi */
+.vc-ticket-botclose {
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    padding: 2px 4px;
+    margin-right: 3px;
+    border-radius: 4px;
+    background: var(--brand-experiment, #5865f2);
+    color: #fff;
+    flex-shrink: 0;
+}
+
+/* Kategori başlığı altındaki ticket sıralama çubuğu (numara / son cevaba göre) */
+[data-list-item-id^="channels___"]:has(> .vc-ticket-sort) {
+    flex-wrap: wrap;
+    height: auto !important;
+    padding-bottom: 4px;
+}
+.vc-ticket-sort {
+    flex-basis: 100%;
+    width: 100%;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 6px 2px 8px;
+    margin-top: 2px;
+}
+.vc-ticket-sort-btn {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    color: var(--interactive-normal, #b5bac1);
+    background: var(--background-modifier-hover, rgba(255, 255, 255, .06));
+    transition: background .1s, color .1s;
+}
+.vc-ticket-sort-btn:hover {
+    color: var(--interactive-hover, #dbdee1);
+    background: var(--background-modifier-active, rgba(255, 255, 255, .1));
+}
+.vc-ticket-sort-btn[data-on="1"] {
+    background: var(--brand-experiment, #5865f2);
+    color: #fff;
+}
+
+/* Masa: kategorisiz (sabit/önemli) ticketler üst yetkililerde, staff listesinde gizle */
+html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(.vc-ticket-replied-marker[data-pinned="1"]) {
+    display: none !important;
+}
+
+.vc-ticket-desk-cleanup {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px 4px;
+}
+
+.vc-ticket-desk-cleanup-btn {
+    flex: 1;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--vc-ticket-closed-color, #80848e);
+    cursor: pointer;
+    transition: filter .1s ease, opacity .1s ease;
+}
+
+.vc-ticket-desk-cleanup-btn:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+.vc-ticket-desk-cleanup-btn:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+/* Devral sekmesi: başka staff'ın aktif ticket grupları */
+.vc-ticket-desk-claim-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--vc-ticket-staff-color, #5865f2) 45%, transparent);
+    background: color-mix(in srgb, var(--vc-ticket-staff-color, #5865f2) 14%, transparent);
+}
+
+.vc-ticket-desk-claim-row .vc-ticket-desk-body { flex: 1; min-width: 0; }
+
+.vc-ticket-desk-claim-btn {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0b0b0b;
+    background: var(--vc-ticket-replied-color, #57f287);
+    cursor: pointer;
+    transition: filter .1s ease;
+}
+
+.vc-ticket-desk-claim-btn:hover { filter: brightness(1.12); }
+
+/* "devralındı" işareti (soldaki senin ticketlerin listesinde) */
+.vc-ticket-claimed { font-size: 12px; line-height: 1; margin-left: 2px; }
+
+.vc-ticket-desk-cleanup-prog {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-normal, #dbdee1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-desk-cleanup-stop {
+    padding: 5px 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--vc-ticket-none-color, #ed4245);
+    cursor: pointer;
+}
+
+.vc-ticket-desk-cleanup-stop:hover {
+    filter: brightness(1.12);
+}
+
+.vc-ticket-desk-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 12px 4px;
+}
+
+.vc-ticket-desk-stat {
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    color: #fff;
+}
+
+.vc-ticket-desk-stat[data-k="mention"] {
+    background: var(--vc-ticket-attention-color, #faa61a);
+    color: #000;
+}
+
+.vc-ticket-desk-stat[data-k="none"] {
+    background: var(--vc-ticket-none-color, #ed4245);
+}
+
+.vc-ticket-desk-stat[data-k="awaiting"] {
+    background: var(--vc-ticket-attention-color, #faa61a);
+    color: #000;
+}
+
+.vc-ticket-desk-hours {
+    display: flex;
+    gap: 4px;
+    padding: 6px 10px 2px;
+}
+
+.vc-ticket-desk-hour {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    border: 1px solid var(--background-modifier-accent, #4e5058);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted, #949ba4);
+    cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+}
+
+.vc-ticket-desk-hour:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, .04));
+    color: var(--header-primary, #fff);
+}
+
+.vc-ticket-desk-hour[data-on="1"] {
+    background: var(--brand-experiment, #5865f2);
+    border-color: var(--brand-experiment, #5865f2);
+    color: #fff;
+}
+
+.vc-ticket-desk-stat[data-k="button"] {
+    background: var(--vc-ticket-button-color, #eb459e);
+}
+
+.vc-ticket-desk-stat[data-k="late"] {
+    color: var(--vc-ticket-none-color, #ed4245);
+    border: 1px solid var(--vc-ticket-none-color, #ed4245);
+    background: transparent;
+}
+
+/* ---- masa: ses odası kutusu (kanal listesinin üstünde) */
+
+
+.vc-ticket-desk-voice {
+    margin: 0 8px 10px 8px;
+    padding: 6px;
+    border-radius: 8px;
+    background: var(--background-primary, #313338);
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+}
+
+.vc-ticket-desk-voice-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 6px;
+    color: var(--green-360, #23a55a);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.vc-ticket-desk-voice-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-desk-voice-count {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 8px;
+    color: var(--text-muted, #949ba4);
+    background: var(--background-modifier-accent, #4e5058);
+}
+
+.vc-ticket-desk-voice-user {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: var(--channels-default, #b5bac1);
+}
+
+.vc-ticket-desk-voice-user img,
+.vc-ticket-desk-voice-noav {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 2px transparent;
+    transition: box-shadow 0.1s;
+}
+
+.vc-ticket-desk-voice-noav {
+    background: var(--background-modifier-accent, #4e5058);
+}
+
+.vc-ticket-desk-voice-user[data-speaking="1"] img {
+    box-shadow: 0 0 0 2px var(--green-360, #23a55a);
+}
+
+.vc-ticket-desk-voice-uname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-desk-voice-user[data-new="1"] {
+    background: rgb(250 166 26 / 12%);
+}
+
+.vc-ticket-desk-voice-new {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 6px;
+    color: #111;
+    background: var(--vc-ticket-attention-color, #faa61a);
+}
+
+.vc-ticket-desk-voice-live {
+    font-size: 9px;
+    font-weight: 800;
+    padding: 0 4px;
+    border-radius: 4px;
+    color: #fff;
+    background: var(--red-400, #da373c);
+}
+
+/* Masa: liste boyu görünen ticketler kadar (Discord tüm kanalların boyunu sabit yazıyor) */
+html[data-vc-ticket-desk-compact] #channels > ul {
+    height: auto !important;
+    padding-bottom: 16px;
+}
+
+/* Masa: "Yeni okunmamışlar" çubuğu gizli kanallara zıplatıyor, gizle */
+html[data-vc-ticket-desk] #channels ~ [class*="container_"],
+html[data-vc-ticket-desk] [class*="positionedContainer_"] [class*="unread"] {
+    display: none !important;
+}
+
+/* ---- masa: Discord'un kendi kanal listesi gizli; yerinde kendi kaydırma alanında ses kutusu + "senin ticketlerin" */
+html[data-vc-ticket-desk] #channels {
+    display: none !important;
+}
+
+/* masa: sunucu banner'i "senin ticketlerin" listesinin üstüne biniyordu, gizle */
+html[data-vc-ticket-desk] nav [class*="animatedContainer_"],
+html[data-vc-ticket-desk] nav [class*="bannerImage_"],
+html[data-vc-ticket-desk] nav [class*="bannerImageBackground"],
+html[data-vc-ticket-desk] nav header [class*="animatedContainer"],
+html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
+    display: none !important;
+}
+
+#vc-ticket-desk-voice-root {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px 0 16px;
+    scrollbar-width: thin;
+}
+
+.vc-ticket-desk-mine {
+    margin: 0 8px 10px 8px;
+}
+
+.vc-ticket-desk-mine-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--channels-default, #949ba4);
+}
+
+.vc-ticket-desk-mine-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 4px 6px;
+}
+
+.vc-ticket-desk-mine-tab {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 6px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--channels-default, #949ba4);
+    background: var(--background-secondary-alt, rgba(255, 255, 255, 0.04));
+    transition: background 0.12s, color 0.12s;
+}
+
+.vc-ticket-desk-mine-tab:hover {
+    color: var(--interactive-hover, #dbdee1);
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-ticket-desk-mine-tab[data-active="1"] {
+    color: var(--white, #fff);
+    background: var(--brand-experiment, #5865f2);
+}
+
+.vc-ticket-desk-mine-tabn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(0, 0, 0, 0.28);
+    color: inherit;
+}
+
+/* Kayan pil: görünür alanın üstünde/altında kalan yeni müşteri mesajı için (Discord "yeni mesaj" pili gibi) */
+.vc-ticket-desk-mine-pill {
+    position: fixed;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 13px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--brand-experiment, #5865f2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    pointer-events: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-ticket-desk-mine-pill:hover {
+    filter: brightness(1.1);
+}
+
+.vc-ticket-desk-mine-pill--top {
+    animation: vc-ticket-pill-in-t 0.15s ease-out;
+}
+
+.vc-ticket-desk-mine-pill--bottom {
+    animation: vc-ticket-pill-in-b 0.15s ease-out;
+}
+
+@keyframes vc-ticket-pill-in-t {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes vc-ticket-pill-in-b {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+.vc-ticket-desk-mine-ndot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--brand-experiment, #5865f2);
+    flex-shrink: 0;
+    margin-right: 1px;
+    box-shadow: 0 0 5px rgba(88, 101, 242, 0.9);
+}
+
+.vc-ticket-desk-mine-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 0 4px 6px;
+}
+
+.vc-ticket-desk-mine-subtab {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--channels-default, #949ba4);
+    background: transparent;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.vc-ticket-desk-mine-subtab:hover {
+    color: var(--interactive-hover, #dbdee1);
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.06));
+}
+
+.vc-ticket-desk-mine-subtab[data-active="1"] {
+    color: var(--white, #fff);
+    border-color: var(--brand-experiment, #5865f2);
+    background: rgba(88, 101, 242, 0.22);
+}
+
+.vc-ticket-claimed-from {
+    flex-shrink: 0;
+    margin-left: 2px;
+    padding: 0 5px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--white, #fff);
+    background: rgba(88, 101, 242, 0.55);
+    white-space: nowrap;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vc-ticket-desk-mine-empty {
+    padding: 10px 6px;
+    font-size: 13px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-ticket-desk-mine-row {
+    --vc-tc: var(--vc-ticket-replied-color, #57f287);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    margin-bottom: 4px;
+    padding: 0 6px 0 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--vc-tc) 55%, transparent);
+    background: color-mix(in srgb, var(--vc-tc) 18%, transparent);
+}
+
+.vc-ticket-desk-mine-row:hover { background: color-mix(in srgb, var(--vc-tc) 28%, transparent); }
+.vc-ticket-desk-mine-row[data-selected="1"] { background: color-mix(in srgb, var(--vc-tc) 38%, transparent); border-color: var(--vc-tc); }
+
+.vc-ticket-desk-mine-row[data-state="mine"] { --vc-tc: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-desk-mine-row[data-state="staff"] { --vc-tc: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-desk-mine-row[data-state="awaiting"] { --vc-tc: var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-desk-mine-row[data-state="awaiting"][data-owner="other"] { --vc-tc: var(--vc-ticket-attention-other-color, #e8d44d); }
+.vc-ticket-desk-mine-row[data-state="button"] { --vc-tc: var(--vc-ticket-button-color, #eb459e); }
+.vc-ticket-desk-mine-row[data-state="button"][data-by="staff"] { --vc-tc: var(--vc-ticket-button-staff-color, #9b59b6); }
+.vc-ticket-desk-mine-row[data-state="closed"] { --vc-tc: var(--vc-ticket-closed-color, #80848e); }
+.vc-ticket-desk-mine-row[data-state="none"] { --vc-tc: var(--vc-ticket-none-color, #ed4245); }
+
+.vc-ticket-desk-mine-hash {
+    font-size: 18px;
+    color: var(--channel-icon, #80848e);
+}
+
+.vc-ticket-desk-mine-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 15px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--vc-tc) 70%, #ffffff);
+}
+
+.vc-ticket-desk-mine-row[data-unread="1"] .vc-ticket-desk-mine-name { color: #fff; }
+
+.vc-ticket-desk-mine-badge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    color: #fff;
+    background: var(--red-400, #da373c);
+}
+
+/* Etiketlendin işareti (cevap verince gider): altın zil */
+.vc-ticket-desk-mine-ping {
+    font-size: 11px;
+    line-height: 1;
+    flex: 0 0 auto;
+    filter: drop-shadow(0 0 2px var(--vc-ticket-attention-color, #faa61a));
+}
+
+.vc-ticket-desk-mine-row .vc-ticket-avatar img {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: block;
+    box-shadow: 0 0 0 2px var(--vc-tc);
+}
+
+/* ---- masa: etiket araması */
+.vc-ticket-desk-search {
+    position: relative;
+    padding: 6px 12px 4px;
+}
+
+.vc-ticket-desk-search input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 28px 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-tertiary, #1e1f22);
+    color: var(--text-normal, #dbdee1);
+    font-size: 13px;
+    outline: none;
+}
+
+.vc-ticket-desk-search input:focus {
+    border-color: var(--brand-500, #5865f2);
+}
+
+.vc-ticket-desk-search-clear {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-40%);
+    border: 0;
+    background: transparent;
+    color: var(--text-muted, #949ba4);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.vc-ticket-desk-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 2px 12px 6px;
+}
+
+.vc-ticket-desk-chip {
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--text-normal, #dbdee1);
+    background: var(--background-modifier-accent, #4e5058);
+}
+
+.vc-ticket-desk-chip:hover {
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+}
+
+.vc-ticket-desk-chip b {
+    margin-left: 2px;
+    opacity: 0.75;
+}
+
+.vc-ticket-desk-hit { border-left-color: var(--vc-hit-c, #5865f2); }
+.vc-ticket-desk-hit[data-state="mine"] { --vc-hit-c: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-desk-hit[data-state="staff"] { --vc-hit-c: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-desk-hit[data-state="awaiting"] { --vc-hit-c: var(--vc-ticket-attention-color, #faa61a); }
+.vc-ticket-desk-hit[data-state="awaiting"][data-owner="other"] { --vc-hit-c: var(--vc-ticket-attention-other-color, #e8d44d); }
+.vc-ticket-desk-hit[data-state="button"] { --vc-hit-c: var(--vc-ticket-button-color, #eb459e); }
+.vc-ticket-desk-hit[data-state="button"][data-by="staff"] { --vc-hit-c: var(--vc-ticket-button-staff-color, #9b59b6); }
+.vc-ticket-desk-hit[data-state="closed"] { --vc-hit-c: var(--vc-ticket-closed-color, #80848e); }
+.vc-ticket-desk-hit[data-state="none"] { --vc-hit-c: var(--vc-ticket-none-color, #ed4245); }
+
+/* ---- aktarılan / boşa bırakılan ticketler: yeni sahibi yazana kadar yanıp söner */
+@keyframes vc-ticket-handoff-blink {
+    0%, 100% { box-shadow: inset 0 0 0 2px var(--vc-handoff-c); filter: brightness(1); }
+    50% { box-shadow: inset 0 0 0 2px transparent; filter: brightness(1.45); }
+}
+
+.vc-ticket-desk-mine-row[data-handoff],
+.vc-ticket-desk-item[data-handoff],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-handoff]) [class*="link"] {
+    --vc-handoff-c: #00e5ff;
+    animation: vc-ticket-handoff-blink 1.1s ease-in-out infinite;
+}
+
+.vc-ticket-desk-mine-row[data-handoff="release"],
+.vc-ticket-desk-item[data-handoff="release"],
+[class*="containerDefault"]:has(.vc-ticket-replied-marker[data-handoff="release"]) [class*="link"] {
+    --vc-handoff-c: #ff4dd2;
+}
+
+/* ---- etiketlendin: biri seni ticketta etiketledi -> altın renkte yanıp söner */
+.vc-ticket-desk-mine-row[data-mention="1"],
+.vc-ticket-desk-item[data-mention="1"] {
+    --vc-handoff-c: #faa61a;
+    animation: vc-ticket-handoff-blink 1.1s ease-in-out infinite;
+}
+
+.vc-ticket-desk-item[data-mention="1"] .vc-ticket-desk-preview {
+    color: var(--vc-ticket-attention-color, #faa61a);
+    font-weight: 600;
+}
+
+/* satır üstüne gelince: boşa bırak / aktar düğmeleri */
+.vc-ticket-desk-mine-acts {
+    display: none;
+    gap: 2px;
+}
+
+.vc-ticket-desk-mine-row:hover .vc-ticket-desk-mine-acts {
+    display: inline-flex;
+}
+
+.vc-ticket-desk-mine-row:hover .vc-ticket-time {
+    display: none;
+}
+
+.vc-ticket-desk-mine-acts > span {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    text-align: center;
+    color: #fff;
+    background: rgb(0 0 0 / 35%);
+    cursor: pointer;
+}
+
+.vc-ticket-desk-mine-acts > span:hover {
+    background: var(--brand-500, #5865f2);
+}
+
+/* aktarma penceresi */
+.vc-ticket-transfer-list {
+    max-height: 340px;
+    overflow-y: auto;
+    margin: 10px 0;
+}
+
+.vc-ticket-transfer-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-normal, #dbdee1);
+}
+
+.vc-ticket-transfer-row:hover { background: var(--background-modifier-hover, #393c41); }
+.vc-ticket-transfer-row[data-picked="1"] { background: var(--brand-500, #5865f2); color: #fff; }
+
+.vc-ticket-transfer-row img {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+}
+
+.vc-ticket-transfer-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #80848e;
+}
+
+.vc-ticket-transfer-dot[data-status="online"] { background: #23a55a; }
+.vc-ticket-transfer-dot[data-status="idle"] { background: #f0b232; }
+.vc-ticket-transfer-dot[data-status="dnd"] { background: #f23f43; }
+
+.vc-ticket-transfer-name { flex: 1; font-weight: 600; }
+
+.vc-ticket-transfer-note {
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+/* ---- onay kutusu (modal + toplu çubuk) */
+.vc-ticket-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-normal, #dbdee1);
+    cursor: pointer;
+}
+.vc-ticket-check input { cursor: pointer; width: 16px; height: 16px; }
+
+/* ---- toplu işlem çubuğu (senin ticketlerin başlığının üstünde) */
+.vc-ticket-desk-bulk {
+    display: flex;
+    gap: 6px;
+    padding: 8px 8px 4px;
+}
+
+.vc-ticket-desk-bulkbtn {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    border-radius: 6px;
+    padding: 6px 4px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-normal, #dbdee1);
+    background: var(--background-secondary-alt, #232428);
+}
+.vc-ticket-desk-bulkbtn:hover {
+    color: #fff;
+    background: var(--brand-500, #5865f2);
+    border-color: var(--brand-500, #5865f2);
+}
+
+.vc-ticket-desk-bulkbar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--background-secondary-alt, #232428);
+    border: 1px solid var(--brand-500, #5865f2);
+}
+
+.vc-ticket-desk-bulk-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--header-primary, #f2f3f5);
+}
+
+.vc-ticket-desk-bulk-acts {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.vc-ticket-desk-bulk-confirm,
+.vc-ticket-desk-bulk-cancel {
+    flex: 1 1 0;
+    border: 0;
+    border-radius: 6px;
+    padding: 7px 6px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #fff;
+}
+.vc-ticket-desk-bulk-confirm { background: var(--vc-ticket-replied-color, #3ba55d); }
+.vc-ticket-desk-bulk-confirm:hover { filter: brightness(1.1); }
+.vc-ticket-desk-bulk-confirm:disabled { opacity: .5; cursor: not-allowed; }
+.vc-ticket-desk-bulk-cancel { background: var(--button-secondary-background, #4e5058); }
+.vc-ticket-desk-bulk-cancel:hover { filter: brightness(1.1); }
+
+/* ---- seçim modunda satır */
+.vc-ticket-desk-mine-check {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+.vc-ticket-desk-mine-row[data-checked="1"] {
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 30%, transparent);
+    border-color: var(--brand-500, #5865f2);
+}
+/* seçim modunda tek tek ↩/➡ düğmeleri gizli (karışmasın) */
+.vc-ticket-desk-mine[data-bulk="1"] .vc-ticket-desk-mine-acts { display: none !important; }
+
+.vc-ticket-replied-update-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
