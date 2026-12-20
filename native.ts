@@ -71,7 +71,7 @@ async function githubText(url: string): Promise<string> {
 }
 
 function rawUrl(file: string): string {
-    return `https://raw.githubusercontent.com/${PLUGIN_REPO}/${PLUGIN_BRANCH}/${file}`;
+    return `https://raw.githubusercontent.com/${PLUGIN_REPO}/${PLUGIN_BRANCH}/${file}?t=${Date.now()}`;
 }
 
 function isVencordRoot(root: string): boolean {
