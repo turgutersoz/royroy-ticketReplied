@@ -97,7 +97,7 @@ function vencordRoot(): string {
         const asar = path.join(path.dirname(process.execPath), "resources", "app.asar");
         if (fs.existsSync(asar)) {
             const text = fs.readFileSync(asar, "utf8");
-            const m = text.match(/require\("([^"]+?[\\/]dist[\\/]patcher\.js)"\)/);
+            const m = text.match(/require\("([^"]+patcher\.js)"\)/);
             if (m) candidates.push(path.join(path.dirname(m[1].replace(/\\\\/g, "\\")), ".."));
         }
     } catch { /* asar okunamazsa diğer adaylar denenir */ }
