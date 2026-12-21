@@ -197,9 +197,14 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
 
     const jobFile = path.join(os.tmpdir(), "ticketreplied-update-job.json");
     const logFile = path.join(os.tmpdir(), "ticketreplied-update.log");
+    const readyFile = path.join(os.tmpdir(), "ticketreplied-update-ready.txt");
     fs.writeFileSync(jobFile, JSON.stringify({ relaunch, remoteVersion: info.remoteVersion, backup }, null, 2), "utf8");
+    try { fs.unlinkSync(readyFile); } catch { /* yoktu */ }
 
+    // Güncelleyici kendini Discord'dan bağımsız bir sürece taşır ve hazır olunca readyFile'ı yazar.
+    // Discord'u O kapatır: burada kapatırsak güncelleyici Discord'la birlikte ölebilir.
     const script = path.join(dest, "update-apply.ps1");
+    let spawnError = "";
     const child = spawn("powershell.exe", [
         "-NoProfile",
         "-ExecutionPolicy", "Bypass",
@@ -208,16 +213,30 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
         "-BackupDir", backup,
         "-PluginDir", dest,
         "-JobFile", jobFile,
-        "-LogFile", logFile
+        "-LogFile", logFile,
+        "-ReadyFile", readyFile
     ], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
         cwd: root
     });
+    child.on("error", (e: any) => { spawnError = String(e?.message ?? e); });
     child.unref();
 
-    return { ok: true, restarting: true, logFile, ...info };
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+        if (fs.existsSync(readyFile)) return { ok: true, restarting: true, logFile, ...info };
+        if (spawnError) break;
+        await new Promise(r => setTimeout(r, 300));
+    }
+    return {
+        ok: false,
+        reason: "launcher-failed",
+        detail: spawnError || "güncelleyici 15 sn içinde başlamadı (antivirüs PowerShell'i engellemiş olabilir)",
+        logFile,
+        ...info
+    };
 }
 
 export async function quitDiscordForUpdate() {

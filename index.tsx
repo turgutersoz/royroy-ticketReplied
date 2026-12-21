@@ -2483,18 +2483,30 @@ interface TtPending { messageId: string; appId: string; flags: number; guildId: 
 const ttLock = new Set<string>();            // dizisi başlamış kanallar (tekrar tetiklenmesin)
 const ttPending = new Map<string, TtPending>(); // transcript atıldı, "saved" onayı bekleniyor
 
+// Mesajdaki tüm düğmeler: klasik satırlar ve yeni tip kartlar (components v2: container/section
+// içinde iç içe satırlar, section'ın yanındaki "accessory" düğmesi) dahil.
+function ttAllButtons(message: any): any[] {
+    const out: any[] = [];
+    const walk = (x: any, depth: number) => {
+        if (!x || typeof x !== "object" || depth > 8) return;
+        if (Array.isArray(x)) { for (const y of x) walk(y, depth + 1); return; }
+        if (x.type === 2 && typeof x.custom_id === "string") { out.push(x); return; }
+        walk(x.components, depth + 1);
+        walk(x.accessory, depth + 1);
+    };
+    walk(message?.components, 0);
+    return out;
+}
+
 function ttButtons(message: any): { transcript?: string; del?: string; } {
     const out: { transcript?: string; del?: string; } = {};
     const tLbl = simplify(settings.store.ttTranscriptLabel || "Transcript");
     const dLbl = simplify(settings.store.ttDeleteLabel || "Delete");
-    for (const row of (Array.isArray(message?.components) ? message.components : [])) {
-        for (const c of (row?.components ?? [])) {
-            if (c?.type !== 2 || typeof c?.custom_id !== "string") continue;
-            const lbl = simplify(String(c.label ?? ""));
-            if (!lbl) continue;
-            if (!out.transcript && tLbl && lbl.includes(tLbl)) out.transcript = c.custom_id;
-            if (!out.del && dLbl && lbl.includes(dLbl)) out.del = c.custom_id;
-        }
+    for (const c of ttAllButtons(message)) {
+        const lbl = simplify(String(c.label ?? ""));
+        if (!lbl) continue;
+        if (!out.transcript && tLbl && lbl.includes(tLbl)) out.transcript = c.custom_id;
+        if (!out.del && dLbl && lbl.includes(dLbl)) out.del = c.custom_id;
     }
     return out;
 }
@@ -2528,25 +2540,27 @@ const TT_MAX_WAIT = 60000; // Discord bundan uzun bekletirse vazgeç ve nedeni b
 let ttClickChain: Promise<unknown> = Promise.resolve();
 let ttLastClick = 0;
 
-function ttClick(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string): Promise<void> {
+// Dönüş: başarılı isteğin nonce'u (bot yanıtını / etkileşim sonucunu eşleştirmek için)
+function ttClick(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string): Promise<string> {
     const run = ttClickChain.then(() => ttClickNow(channelId, guildId, messageId, appId, flags, customId));
     ttClickChain = run.catch(() => { /* sıra hatada da ilerlesin */ });
     return run;
 }
 
-async function ttClickNow(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string) {
+async function ttClickNow(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string): Promise<string> {
     for (let attempt = 0; ; attempt++) {
         const wait = ttLastClick + TT_CLICK_GAP - Date.now();
         if (wait > 0) await ttSleep(wait);
         ttLastClick = Date.now();
         const sid = AuthenticationStore?.getSessionId?.(); // yeniden bağlanınca değişebilir: her denemede oku
         if (!sid) throw new Error("oturum (session) bulunamadı");
+        const nonce = ttNonce();
         try {
             await RestAPI.post({
                 url: "/interactions",
                 body: {
                     type: 3, // MESSAGE_COMPONENT (düğmeye basma)
-                    nonce: ttNonce(),
+                    nonce,
                     guild_id: guildId,
                     channel_id: channelId,
                     message_flags: flags ?? 0,
@@ -2556,7 +2570,7 @@ async function ttClickNow(channelId: string, guildId: string, messageId: string,
                     data: { component_type: 2, custom_id: customId }
                 }
             });
-            return;
+            return nonce;
         } catch (e: any) {
             const status = Number(e?.status) || 0;
             if (status === 429 && attempt < 6) {
@@ -2925,25 +2939,58 @@ async function ttCleanupOne(channelId: string, guildId: string): Promise<TtResul
 // TICKET KAPATMA: Ticket Tool'un "Close" düğmesine basar, "emin misin?" sorusu gelirse
 // onu da onaylar. Kanal "closed-" olunca ya da kapanış paneli düşünce başarılı sayılır.
 // =================================================================
-function ttCloseButton(m: any): { cid: string; exact: boolean; } | null {
-    const want = simplify(settings.store.ttCloseLabel || "Close");
-    if (!want) return null;
-    let loose: string | null = null;
-    for (const row of (Array.isArray(m?.components) ? m.components : [])) {
-        for (const c of (row?.components ?? [])) {
-            if (c?.type !== 2 || typeof c?.custom_id !== "string") continue;
-            const lbl = simplify(String(c.label ?? ""));
-            if (lbl === want) return { cid: c.custom_id, exact: true };
-            if (!loose && lbl.includes(want)) loose = c.custom_id; // ör. "Close With Reason": yalnız yedek
-        }
+
+// Bir etkileşimin (düğme basma) Discord tarafındaki sonucu: nonce ile eşleştirilir.
+// Bot reddederse ya da pencere (modal) açarsa boşuna beklemeden nedeni bildirebilmek için.
+interface TtIx { kind: "success" | "failure" | "modal"; text?: string; ts: number; }
+const ttIx = new Map<string, TtIx>();
+function ttIxSet(e: any, kind: TtIx["kind"], text?: string) {
+    const nonce = e?.nonce ?? e?.interaction?.nonce;
+    if (!nonce) return;
+    const prev = ttIx.get(String(nonce));
+    if (prev && prev.kind !== "success") return; // hata / modal bilgisi ezilmesin
+    ttIx.set(String(nonce), { kind, text, ts: Date.now() });
+    if (ttIx.size > 50) for (const [k, v] of ttIx) if (Date.now() - v.ts > 120000) ttIx.delete(k);
+}
+
+// Sade düğme yazısı: emoji ve işaretler atılır ("🔒 Close" -> "close")
+function ttBtnLabel(c: any) {
+    return simplify(String(c?.label ?? "")).replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim();
+}
+
+const TT_REASON_WORDS = ["reason", "sebep", "sebeb", "neden"]; // "Kapatma Sebebi" de pencere açar
+
+// Kapat düğmesi yazıları: ayardaki liste (virgülle) + her zaman "Close" ve "Kapat".
+// Ticket Tool dili Türkçe olunca karşılama düğmesi "Close", onay sorusundaki düğme "KAPAT" olabiliyor.
+function ttCloseLabels(): string[] {
+    const list = (settings.store.ttCloseLabel || "").split(/[,;\n]/).map(l => ttBtnLabel({ label: l }));
+    return [...new Set([...list, "close", "kapat"].filter(Boolean))];
+}
+
+function ttCloseButton(m: any): { cid: string; exact: boolean; label: string; } | null {
+    const wants = ttCloseLabels();
+    let loose: { cid: string; exact: boolean; label: string; } | null = null;
+    let reason: { cid: string; exact: boolean; label: string; } | null = null;
+    for (const c of ttAllButtons(m)) {
+        const lbl = ttBtnLabel(c);
+        if (wants.includes(lbl)) return { cid: c.custom_id, exact: true, label: String(c.label ?? "") };
+        if (!wants.some(w => lbl.includes(w))) continue;
+        const hit = { cid: c.custom_id, exact: false, label: String(c.label ?? "") };
+        // "Close With Reason" pencere açar: yalnız başka seçenek yoksa
+        if (TT_REASON_WORDS.some(w => lbl.includes(w))) reason ??= hit; else loose ??= hit;
     }
-    return loose ? { cid: loose, exact: false } : null;
+    return loose ?? reason;
 }
 
 function ttLooksClosed(m: any) {
     if (ttButtons(m).transcript) return true;
     const t = messageFullText(m);
-    return t.includes("ticket closed") || t.includes("closed by");
+    return t.includes("ticket closed") || t.includes("closed by") || t.includes("kapatıldı");
+}
+
+function ttShort(t: string, n = 70) {
+    const s = (t || "").replace(/\s+/g, " ").trim();
+    return s.length > n ? s.slice(0, n) + "…" : s;
 }
 
 async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult> {
@@ -2956,7 +3003,7 @@ async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult>
     if (isClosedNow()) { ttNote(name, "zaten kapalı"); return "skipped"; }
     try {
         // Close düğmesi genelde ticketin İLK (karşılama) mesajında olur; yoksa son mesajlara bakılır
-        type Found = { m: any; b: { cid: string; exact: boolean; }; } | null;
+        type Found = { m: any; b: { cid: string; exact: boolean; label: string; }; } | null;
         const scan = (list: any[], prev: Found): Found => {
             let best = prev;
             for (const m of list) {
@@ -2972,26 +3019,52 @@ async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult>
         if (!found?.b.exact) found = scan(recent, found);
         if (!found) { ttNote(name, "Close düğmesi bulunamadı"); return "skipped"; }
         const { m: src, b: btn } = found;
+        const botName = src.author?.username ?? "bot";
 
         const sinceId = String(recent[0]?.id ?? channelId);
         const isNew = (m: any) => ttSnowGt(String(m?.id), sinceId) && !(m?.author && m.author.bot === false);
-        const closedPoll = () => isClosedNow() ? { closedByName: true } : null;
+        const isStep = (m: any) => isNew(m) && (ttLooksClosed(m) || !!ttCloseButton(m));
+        const isDone = (m: any) => isNew(m) && ttLooksClosed(m);
 
-        await ttClick(channelId, guildId, src.id, src.author.id, src.flags ?? 0, btn.cid);
+        // Yedek kontrol: kanal adı, etkileşim sonucu (hata/pencere) ve ara sıra REST (gateway kaçırırsa)
+        const makePoll = (nonce: string, pred: (m: any) => boolean) => {
+            let n = 0;
+            return async () => {
+                if (isClosedNow()) return { closedByName: true };
+                const ix = ttIx.get(nonce);
+                if (ix && ix.kind !== "success") return { ix };
+                if (++n % 4 === 0) return (await ttFetchMessages(channelId, 5)).find(pred) ?? null;
+                return null;
+            };
+        };
+        // Başarısızlıkta ne olduğunu anlatan not: hangi düğme, botun tepkisi, kanaldaki son bot mesajı
+        const explain = async (what: string, nonce: string, step: any) => {
+            const ix: TtIx | undefined = step?.ix ?? ttIx.get(nonce);
+            let why = what + " (\"" + btn.label + "\" · " + botName + ")";
+            if (ix?.kind === "failure") why += ": bot etkileşimi reddetti" + (ix.text ? " — " + ttShort(ix.text) : "");
+            else if (ix?.kind === "modal") why += ": bot bir pencere açtı" + (ix.text ? " (\"" + ix.text + "\")" : "") + ", Close düğmesi yazısını ayarlardan düzelt";
+            else if (ix?.kind === "success") why += ": bot aldı ama beklenen mesaj gelmedi";
+            else why += ": bottan hiç tepki yok";
+            try {
+                const last = (await ttFetchMessages(channelId, 3)).find(isNew);
+                if (last) why += " · son bot mesajı: \"" + ttShort(messageFullText(last) || last.content || "") + "\"";
+            } catch { /* yut */ }
+            console.warn("[TicketReplied] kapatma başarısız", { channel: name, why, button: btn, source: src, ix });
+            return why;
+        };
+
+        const nonce1 = await ttClick(channelId, guildId, src.id, src.author.id, src.flags ?? 0, btn.cid);
         // Bot ya doğrudan kapatır ya da "emin misin?" diye sorar (çoğu zaman sana özel/ephemeral mesaj)
-        const step = await ttWait(channelId, m => isNew(m) && (ttLooksClosed(m) || !!ttCloseButton(m)), 15000, closedPoll, 1000);
-        if (!step) {
-            if (isClosedNow()) return "ok";
-            ttNote(name, ttBatch.cancel ? "durduruldu" : "bot Close düğmesine yanıt vermedi");
-            return ttBatch.cancel ? "skipped" : "failed";
-        }
-        if (step.closedByName || isClosedNow() || ttLooksClosed(step)) return "ok";
+        const step = await ttWait(channelId, isStep, 15000, makePoll(nonce1, isStep), 1000);
+        if (ttBatch.running && ttBatch.cancel) { ttNote(name, "durduruldu"); return "skipped"; }
+        if (step?.closedByName || isClosedNow() || (step && !step.ix && ttLooksClosed(step))) return "ok";
+        if (!step || step.ix) { ttNote(name, await explain("Close yanıtsız", nonce1, step)); return "failed"; }
 
         const confirm = ttCloseButton(step)!;
-        await ttClick(channelId, guildId, step.id, step.author?.id ?? src.author.id, step.flags ?? 0, confirm.cid);
-        const done = await ttWait(channelId, m => isNew(m) && ttLooksClosed(m), 15000, closedPoll, 1000);
-        if (done || isClosedNow()) return "ok";
-        ttNote(name, "kapanış onaylanmadı");
+        const nonce2 = await ttClick(channelId, guildId, step.id, step.author?.id ?? src.author.id, step.flags ?? 0, confirm.cid);
+        const done = await ttWait(channelId, isDone, 15000, makePoll(nonce2, isDone), 1000);
+        if (done?.closedByName || isClosedNow() || (done && !done.ix)) return "ok";
+        ttNote(name, await explain("Onay yanıtsız", nonce2, done));
         return "failed";
     } catch (e) {
         ttNote(name, ttErrText(e));
@@ -3159,6 +3232,10 @@ export default definePlugin({
             restCache.set(channelId, cached.filter(m => !set.has(m.id)));
             bump();
         },
+        // Düğme basmalarının sonucu (toplu kapatmada bot reddetti mi / pencere mi açtı)
+        INTERACTION_SUCCESS(e: any) { ttIxSet(e, "success"); },
+        INTERACTION_FAILURE(e: any) { ttIxSet(e, "failure", e?.errorMessage ?? e?.error_message ?? e?.reason); },
+        INTERACTION_MODAL_CREATE(e: any) { ttIxSet(e, "modal", e?.title); },
         CHANNEL_SELECT({ channelId }: { channelId?: string; }) {
             scheduleCounters();
             void channelId;

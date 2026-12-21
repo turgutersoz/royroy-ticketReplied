@@ -502,13 +502,16 @@ function UpdatePanel() {
                 try {
                     const res = await UpdateNative().installPluginUpdate({ currentVersion: PLUGIN_VERSION });
                     if (!res?.ok) {
-                        setNewer(false);
-                        setStatus(res?.reason === "already-latest" ? `Güncel: ${PLUGIN_VERSION}` : "Güncelleme başlatılamadı");
+                        const r: any = res;
+                        setNewer(r?.reason !== "already-latest");
+                        setStatus(r?.reason === "already-latest"
+                            ? `Güncel: ${PLUGIN_VERSION}`
+                            : `Güncelleme başlatılamadı: ${r?.detail ?? r?.reason ?? "bilinmeyen hata"}${r?.logFile ? " · Günlük: " + r.logFile : ""}`);
                         setBusy(false);
                         return;
                     }
-                    setStatus("Güncelleme hazır. Discord kapanıp yeniden derlenecek...");
-                    await UpdateNative().quitDiscordForUpdate();
+                    // Discord'u güncelleyici penceresi kapatır, derler ve yeniden açar
+                    setStatus("Güncelleyici çalışıyor: Discord birazdan kapanıp derlenecek ve yeniden açılacak (ilerlemeyi açılan pencerede görebilirsin).");
                 } catch (e: any) {
                     setBusy(false);
                     setStatus("Güncelleme başarısız: " + (e?.message ?? e));
@@ -668,8 +671,8 @@ export const settings = definePluginSettings({
     },
     ttCloseLabel: {
         type: OptionType.STRING,
-        description: "Kapat düğmesinin yazısı (Ticket Tool karşılama mesajı ve onay sorusu)",
-        default: "Close",
+        description: "Kapat düğmesinin yazıları, virgülle (karşılama mesajı ve \"emin misin?\" onayı). Close ve Kapat her zaman tanınır.",
+        default: "Close, Kapat",
     },
     ttCloseScope: {
         type: OptionType.SELECT,
