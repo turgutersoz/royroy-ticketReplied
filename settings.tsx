@@ -718,6 +718,11 @@ export const settings = definePluginSettings({
         description: "💾 SİLMEDEN ÖNCE YEDEKLE: Ticket Tool transcript dosyasını diske indir; yedek alınamazsa ticket SİLİNMEZ (ne olur ne olmaz)",
         default: true,
     },
+    updateCheckMinutes: {
+        type: OptionType.NUMBER,
+        description: "⬆️ Güncelleme kontrol aralığı (dakika). Yeni sürüm çıkınca uyarı gelir; 0 = yalnız Discord açılışında. En az 10.",
+        default: 30,
+    },
     ttBackupDir: {
         type: OptionType.STRING,
         description: "Yedek klasörü (boş = Masaüstü\\ticket-yedek). Tam yol yazabilirsin, ör: D:\\ticket-yedek",

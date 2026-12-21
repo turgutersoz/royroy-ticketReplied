@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.8",
-    "notes":  "Güncellemeden sonra Vencord eklenti listesinde TicketReplied kartında 2 gün boyunca kırmızı NEW rozeti görünür.",
+    "version":  "1.1.9",
+    "notes":  "Yeni sürüm artık kendiliğinden fark edilir: güncelleme her 30 dakikada bir kontrol edilir (ayarlardan değiştirilebilir), \"Sonra\" denirse 4 saat sonra yeniden hatırlatılır. Güncellemeden sonra eklenti kartında \"🆕 sürümüne güncellendi\" yazar.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",

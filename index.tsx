@@ -2765,13 +2765,40 @@ function autoCloseOnMessage(message: any) {
 // ---- YEREL YEDEK (silmeden önce Ticket Tool transcript dosyasını diske indir) ----
 const Native = VencordNative.pluginHelpers.TicketReplied as PluginNative<typeof import("./native")>;
 
-let updateNoticeShown = false;
+// Güncelleme kontrolü açılışta ve sonra ayardaki aralıkla tekrarlanır. Aynı sürüm için uyarı bir kez
+// gösterilir; "Sonra" denirse UPDATE_REMIND_MS sonra yeniden hatırlatılır (her kontrolde rahatsız etmez).
+const UPDATE_REMIND_MS = 4 * 3600_000;
+let notifiedVersion = "";
+let notifiedAt = 0;
+let updating = false;
+let updateTimer: ReturnType<typeof setInterval> | null = null;
+
+function updateIntervalMs() {
+    const min = Number(settings.store.updateCheckMinutes);
+    if (!Number.isFinite(min) || min <= 0) return 0;      // 0 = aralıklı kontrol kapalı
+    return Math.max(10, min) * 60_000;                     // GitHub sınırı için en az 10 dk
+}
+
+// Dakikada bir bakılır, ayar her seferinde yeniden okunur: aralık değişince yeniden başlatma gerekmez
+let lastUpdateCheck = 0;
+function scheduleUpdateChecks() {
+    if (updateTimer) clearInterval(updateTimer);
+    lastUpdateCheck = Date.now();
+    updateTimer = setInterval(() => {
+        const ms = updateIntervalMs();
+        if (ms && Date.now() - lastUpdateCheck >= ms) void notifyTicketUpdate();
+    }, 60_000);
+}
+
 async function notifyTicketUpdate() {
-    if (updateNoticeShown) return;
+    if (updating) return;
+    lastUpdateCheck = Date.now();
     try {
         const info = await Native.checkPluginUpdate({ currentVersion: PLUGIN_VERSION });
         if (!info?.newer) return;
-        updateNoticeShown = true;
+        if (info.remoteVersion === notifiedVersion && Date.now() - notifiedAt < UPDATE_REMIND_MS) return;
+        notifiedVersion = info.remoteVersion;
+        notifiedAt = Date.now();
         Alerts.show({
             title: "⬆️ TicketReplied güncellemesi var",
             body: `Yeni sürüm ${info.remoteVersion} hazır (kurulu: ${info.currentVersion}).`
@@ -2785,16 +2812,20 @@ async function notifyTicketUpdate() {
 }
 
 async function updateNow() {
+    if (updating) return;
+    updating = true;
     showToast({ text: "TicketReplied indiriliyor ve derleniyor… Discord'u kapatma.", variant: "default" });
     try {
         const res: any = await Native.installPluginUpdate({ currentVersion: PLUGIN_VERSION });
         if (!res?.ok) {
+            updating = false;
             Alerts.show({ title: "Güncelleme yapılamadı", body: res?.reason === "already-latest" ? "Zaten güncel." : String(res?.detail ?? res?.reason ?? "bilinmeyen hata") });
             return;
         }
         showToast({ text: `TicketReplied ${res.remoteVersion} derlendi, Discord yeniden başlatılıyor…`, variant: "success" });
         await Native.relaunchDiscord();
     } catch (e: any) {
+        updating = false;
         Alerts.show({ title: "⚠️ Güncelleme başarısız", body: String(e?.message ?? e) + "\n\nAyarlar → TicketReplied üzerinden tekrar deneyebilirsin." });
     }
 }
@@ -2809,13 +2840,7 @@ async function showWhatsNew() {
         const existingUser = last != null || (await DataStore.get(CACHE_KEY)) != null;
         if (!existingUser) return;
         await DataStore.set(UPDATED_AT_KEY, Date.now());
-        // Vencord'un eklenti listesindeki kırmızı "NEW" rozeti: Vencord, eklentinin ilk görüldüğü zamanı
-        // bu kayıtta tutar ve 2 gün NEW gösterir. Zamanı "şimdi" yapınca kart güncellemeden sonra NEW görünür.
-        try {
-            const seen: Record<string, number> = (await DataStore.get("Vencord_existingPlugins")) ?? {};
-            seen.TicketReplied = Date.now() / 1000;
-            await DataStore.set("Vencord_existingPlugins", seen);
-        } catch { /* yut */ }
+        await refreshUpdateMarks();
         Alerts.show({
             title: "🎉 TicketReplied güncellendi",
             body: (last ? `${last} → ` : "Yeni sürüm: ") + PLUGIN_VERSION
@@ -3223,9 +3248,36 @@ function ttRunCloseBatch(guildId: string) {
     });
 }
 
+const BASE_DESCRIPTION = "Ticket kanallarını renklendirir: cevapsız (kırmızı), senin cevabın (yeşil), başka staff (mavi), müşteri bekliyor (turuncu), butona basıldı (kullanıcı pembe K / yetkili mor Y), kapanış mesajı atıldı (gri).";
+let recentUpdate = false;
+
+// Vencord'un eklenti listesindeki kırmızı "NEW" rozeti: Vencord, eklentinin ilk görüldüğü zamanı
+// "Vencord_existingPlugins" kaydında tutar ve o andan 2 gün NEW gösterir. Güncelleme zamanını oraya yazarız.
+// Her açılışta tekrarlanır: tek bir yazma kaçsa da (yarış, erken kapanma) rozet yine görünür.
+async function markNewBadge(atMs: number) {
+    try {
+        const seen: Record<string, number> = (await DataStore.get("Vencord_existingPlugins")) ?? {};
+        const at = atMs / 1000;
+        if ((seen.TicketReplied ?? 0) >= at) return;
+        seen.TicketReplied = at;
+        await DataStore.set("Vencord_existingPlugins", seen);
+    } catch { /* yut */ }
+}
+
+async function refreshUpdateMarks() {
+    try {
+        const at = Number(await DataStore.get(UPDATED_AT_KEY)) || 0;
+        recentUpdate = at > 0 && Date.now() - at < 3 * 24 * 3600_000;
+        if (recentUpdate) await markNewBadge(at);
+    } catch { /* yut */ }
+}
+
 export default definePlugin({
     name: "TicketReplied",
-    description: "Ticket kanallarını renklendirir: cevapsız (kırmızı), senin cevabın (yeşil), başka staff (mavi), müşteri bekliyor (turuncu), butona basıldı (kullanıcı pembe K / yetkili mor Y), kapanış mesajı atıldı (gri).",
+    // Güncellemeden sonraki 3 gün eklenti kartının açıklamasında sürüm yazar (Vencord kartı description'ı her çizimde okur)
+    get description() {
+        return (recentUpdate ? `🆕 ${PLUGIN_VERSION} sürümüne güncellendi · ` : "") + BASE_DESCRIPTION;
+    },
     authors: [{ name: "royroyfx", id: 850759885783826493n }],
     settings,
     managedStyle,
@@ -3316,12 +3368,16 @@ export default definePlugin({
         // Süre yazıları ve sayaç için dakikalık yenileme; sayaç DOM'u Discord yeniden çizerse diye 3 sn'de bir kontrol
         tickTimer = setInterval(() => bump(), 30000);
         counterInterval = setInterval(updateCounters, 3000);
+        void refreshUpdateMarks();
         setTimeout(() => { void showWhatsNew(); }, 3000);
         setTimeout(() => { void notifyTicketUpdate(); }, 8000);
+        scheduleUpdateChecks();
     },
 
     stop() {
         if (tickTimer) clearInterval(tickTimer);
+        if (updateTimer) clearInterval(updateTimer);
+        updateTimer = null;
         if (counterInterval) clearInterval(counterInterval);
         tickTimer = counterInterval = null;
         for (const p of ttPending.values()) if (p.timer) clearTimeout(p.timer);
