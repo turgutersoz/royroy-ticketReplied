@@ -2809,6 +2809,13 @@ async function showWhatsNew() {
         const existingUser = last != null || (await DataStore.get(CACHE_KEY)) != null;
         if (!existingUser) return;
         await DataStore.set(UPDATED_AT_KEY, Date.now());
+        // Vencord'un eklenti listesindeki kırmızı "NEW" rozeti: Vencord, eklentinin ilk görüldüğü zamanı
+        // bu kayıtta tutar ve 2 gün NEW gösterir. Zamanı "şimdi" yapınca kart güncellemeden sonra NEW görünür.
+        try {
+            const seen: Record<string, number> = (await DataStore.get("Vencord_existingPlugins")) ?? {};
+            seen.TicketReplied = Date.now() / 1000;
+            await DataStore.set("Vencord_existingPlugins", seen);
+        } catch { /* yut */ }
         Alerts.show({
             title: "🎉 TicketReplied güncellendi",
             body: (last ? `${last} → ` : "Yeni sürüm: ") + PLUGIN_VERSION

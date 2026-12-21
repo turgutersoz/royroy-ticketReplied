@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.7",
-    "notes":  "Yeni sürüm uyarısına \"Şimdi güncelle\" düğmesi eklendi. Güncellemeden sonra bir kez \"Yenilikler\" gösterilir ve ayarlarda 3 gün boyunca YENİ rozeti görünür.",
+    "version":  "1.1.8",
+    "notes":  "Güncellemeden sonra Vencord eklenti listesinde TicketReplied kartında 2 gün boyunca kırmızı NEW rozeti görünür.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
