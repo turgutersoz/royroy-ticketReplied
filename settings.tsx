@@ -497,12 +497,12 @@ function UpdatePanel() {
             body: (force
                 ? "GitHub'daki güncel sürüm (aynı sürüm olsa bile) yeniden indirilecek"
                 : "GitHub'daki yeni sürüm indirilecek")
-                + ", Vencord yeniden derlenecek ve açık Discord istemcileri kapanıp tekrar açılacak.",
+                + ", Vencord yeniden derlenecek ve Discord yeniden başlatılacak. (Açık başka Discord sürümleri — PTB/Canary — elle yeniden açılmalı.)",
             confirmText: force ? "Yeniden kur" : "Güncelle",
             cancelText: "Vazgeç",
             onConfirm: async () => {
                 setBusy(true);
-                setStatus("Güncelleme indiriliyor...");
+                setStatus("İndiriliyor ve derleniyor (1-2 dakika sürebilir, Discord'u kapatma)...");
                 try {
                     const res = await UpdateNative().installPluginUpdate({ currentVersion: PLUGIN_VERSION, force });
                     if (!res?.ok) {
@@ -514,8 +514,8 @@ function UpdatePanel() {
                         setBusy(false);
                         return;
                     }
-                    // Discord'u güncelleyici penceresi kapatır, derler ve yeniden açar
-                    setStatus("Güncelleyici çalışıyor: Discord birazdan kapanıp derlenecek ve yeniden açılacak (ilerlemeyi açılan pencerede görebilirsin).");
+                    setStatus(`${res.remoteVersion} derlendi. Discord yeniden başlatılıyor...`);
+                    await UpdateNative().relaunchDiscord();
                 } catch (e: any) {
                     setBusy(false);
                     setStatus("Güncelleme başarısız: " + (e?.message ?? e));

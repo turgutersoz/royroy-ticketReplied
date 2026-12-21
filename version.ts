@@ -4,6 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-export const PLUGIN_VERSION = "1.1.4";
+export const PLUGIN_VERSION = "1.1.6";
 export const PLUGIN_REPO = "turgutersoz/royroy-ticketReplied";
 export const PLUGIN_BRANCH = "main";

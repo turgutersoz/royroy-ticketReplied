@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.4",
-    "notes":  "Ayarlara \u0027Yeniden kur\u0027 dugmesi eklendi: surum ayni olsa da GitHub\u0027daki surumu indirip derler (onarim ve guncelleyici testi).",
+    "version":  "1.1.6",
+    "notes":  "Guncelleme artik PowerShell kullanmiyor: Discord icinden indirip derler ve Discord\u0027u yeniden baslatir. Dosyalar commit\u0027e sabitlenerek indirilir (GitHub onbellegi karismaz).",
     "files":  [
                   "index.tsx",
                   "settings.tsx",

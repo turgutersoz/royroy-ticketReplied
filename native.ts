@@ -70,8 +70,24 @@ async function githubText(url: string): Promise<string> {
     return await res.text();
 }
 
-function rawUrl(file: string): string {
-    return `https://raw.githubusercontent.com/${PLUGIN_REPO}/${PLUGIN_BRANCH}/${file}?t=${Date.now()}`;
+// raw.githubusercontent dosyaları 5 dk önbellekte tutar ve ?t= gibi parametreleri YOK SAYAR: art arda
+// yayında version.json yeni, version.ts eski gelebiliyordu. Bu yüzden önce dalın son commit'i (SHA)
+// alınır ve tüm dosyalar o commit'ten indirilir: hepsi aynı anlık görüntüden gelir.
+async function latestRef(): Promise<string> {
+    try {
+        const res = await fetch(`https://api.github.com/repos/${PLUGIN_REPO}/commits/${PLUGIN_BRANCH}`, {
+            headers: { ...githubHeaders(), "Accept": "application/vnd.github.sha" }
+        });
+        if (res.ok) {
+            const sha = (await res.text()).trim();
+            if (/^[0-9a-f]{40}$/.test(sha)) return sha;
+        }
+    } catch { /* API'ye ulaşılamazsa dal adıyla devam */ }
+    return PLUGIN_BRANCH;
+}
+
+function rawUrl(file: string, ref: string): string {
+    return `https://raw.githubusercontent.com/${PLUGIN_REPO}/${ref}/${file}`;
 }
 
 function isVencordRoot(root: string): boolean {
@@ -116,8 +132,9 @@ function pluginDir(): string {
     return path.join(vencordRoot(), "src", "userplugins", "royroy-ticketReplied");
 }
 
-export async function checkPluginUpdate(_: any, opts: { currentVersion: string; }) {
-    const raw = await githubText(rawUrl("version.json"));
+export async function checkPluginUpdate(_: any, opts: { currentVersion: string; }, ref?: string) {
+    ref ??= await latestRef();
+    const raw = await githubText(rawUrl("version.json", ref));
     const remote = JSON.parse(raw);
     const remoteVersion = String(remote?.version || "").trim();
     if (!/^\d+\.\d+\.\d+$/.test(remoteVersion)) throw new Error("GitHub version.json geçersiz");
@@ -127,7 +144,8 @@ export async function checkPluginUpdate(_: any, opts: { currentVersion: string; 
         remoteVersion,
         newer: compareVersion(remoteVersion, currentVersion) > 0,
         notes: String(remote?.notes || ""),
-        repo: `https://github.com/${PLUGIN_REPO}`
+        repo: `https://github.com/${PLUGIN_REPO}`,
+        ref
     };
 }
 
@@ -147,12 +165,12 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
     const fs = require("fs");
     const path = require("path");
     const os = require("os");
-    const { spawn } = require("child_process");
 
-    const info = await checkPluginUpdate(_, opts);
+    const ref = await latestRef();
+    const info = await checkPluginUpdate(_, opts, ref);
     if (!info.newer && !opts?.force) return { ok: false, reason: "already-latest", ...info };
 
-    const raw = await githubText(rawUrl("version.json"));
+    const raw = await githubText(rawUrl("version.json", ref));
     const remote = JSON.parse(raw);
     const files: string[] = Array.isArray(remote.files) ? remote.files.map((f: any) => String(f)) : [];
     if (!files.includes("index.tsx") || !files.includes("native.ts") || !files.includes("update-apply.ps1")) {
@@ -164,7 +182,7 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
 
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ticketreplied-dl-"));
     for (const file of files) {
-        const body = await githubText(rawUrl(file));
+        const body = await githubText(rawUrl(file, ref));
         if (!body.trim()) throw new Error("Boş dosya: " + file);
         fs.writeFileSync(path.join(tempRoot, file), body, "utf8");
     }
@@ -174,10 +192,25 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
     const versionSrc = fs.readFileSync(path.join(tempRoot, "version.ts"), "utf8");
     if (!indexSrc.includes("name: \"TicketReplied\"")) throw new Error("İndirilen index.tsx TicketReplied değil");
     if (!nativeSrc.includes("saveTranscript") || !nativeSrc.includes("checkPluginUpdate")) throw new Error("İndirilen native.ts eksik");
-    if (!versionSrc.includes(`PLUGIN_VERSION = "${info.remoteVersion}"`)) throw new Error("İndirilen sürüm numarası uyuşmuyor");
+    if (!versionSrc.includes(`PLUGIN_VERSION = "${info.remoteVersion}"`)) {
+        const got = versionSrc.match(/PLUGIN_VERSION = "([^"]+)"/)?.[1] ?? "?";
+        throw new Error(`İndirilen sürüm numarası uyuşmuyor (version.json ${info.remoteVersion}, version.ts ${got}). GitHub önbelleği olabilir: birkaç dakika sonra tekrar dene.`);
+    }
 
     const root = vencordRoot();
     const dest = pluginDir();
+    const logFile = path.join(os.tmpdir(), "ticketreplied-update.log");
+    const log = (msg: string) => { try { fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${msg}\n`); } catch { /* yut */ } };
+    log(`Güncelleme başladı: ${info.currentVersion} -> ${info.remoteVersion} (ref ${ref}) kök=${root}`);
+
+    // Node önceden bulunmalı: bulunamazsa dosyalara HİÇ dokunmadan dur
+    const node = findNode();
+    if (!node) {
+        log("Node.js bulunamadı");
+        throw new Error("Node.js bulunamadı. Güncelleme için Node.js 22+ kurulu olmalı (nodejs.org), sonra Discord'u yeniden aç.");
+    }
+    log("Node: " + node);
+
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const backup = path.join(os.tmpdir(), "ticketreplied-backup-" + stamp);
     if (fs.existsSync(dest)) copyDir(dest, backup);
@@ -185,64 +218,72 @@ export async function installPluginUpdate(_: any, opts: { currentVersion: string
     for (const file of files) {
         fs.copyFileSync(path.join(tempRoot, file), path.join(dest, file));
     }
+    log("Dosyalar kopyalandı, derleniyor");
 
-    const relaunch: string[] = [];
+    // Vencord'un kendi güncelleyicisi gibi: derleme Discord AÇIKKEN, Discord'un içinden yapılır.
+    // (Eskiden ayrı bir PowerShell betiği vardı; antivirüs / çalıştırma ilkesi onu engelleyebiliyordu.)
     try {
-        const { execSync } = require("child_process");
-        const list = String(execSync("powershell -NoProfile -Command \"Get-Process -Name Discord,DiscordCanary,DiscordPTB -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique\"", { encoding: "utf8" }));
-        for (const name of ["Discord", "DiscordCanary", "DiscordPTB"]) {
-            if (list.includes(name)) relaunch.push(name);
-        }
-    } catch { /* süreç listesi alınamazsa açık olanlar yine de güncelleyici tarafından kapatılır */ }
-
-    const jobFile = path.join(os.tmpdir(), "ticketreplied-update-job.json");
-    const logFile = path.join(os.tmpdir(), "ticketreplied-update.log");
-    const readyFile = path.join(os.tmpdir(), "ticketreplied-update-ready.txt");
-    fs.writeFileSync(jobFile, JSON.stringify({ relaunch, remoteVersion: info.remoteVersion, backup }, null, 2), "utf8");
-    try { fs.unlinkSync(readyFile); } catch { /* yoktu */ }
-
-    // Güncelleyici kendini Discord'dan bağımsız bir sürece taşır ve hazır olunca readyFile'ı yazar.
-    // Discord'u O kapatır: burada kapatırsak güncelleyici Discord'la birlikte ölebilir.
-    const script = path.join(dest, "update-apply.ps1");
-    let spawnError = "";
-    const child = spawn("powershell.exe", [
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-File", script,
-        "-VencordRoot", root,
-        "-BackupDir", backup,
-        "-PluginDir", dest,
-        "-JobFile", jobFile,
-        "-LogFile", logFile,
-        "-ReadyFile", readyFile
-    ], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-        cwd: root
-    });
-    child.on("error", (e: any) => { spawnError = String(e?.message ?? e); });
-    child.unref();
-
-    const deadline = Date.now() + 15000;
-    while (Date.now() < deadline) {
-        if (fs.existsSync(readyFile)) return { ok: true, restarting: true, logFile, ...info };
-        if (spawnError) break;
-        await new Promise(r => setTimeout(r, 300));
+        await runBuild(node, root, log);
+    } catch (e: any) {
+        const msg = String(e?.message ?? e);
+        log("Derleme başarısız: " + msg + " - eski sürüm geri yükleniyor");
+        try { if (fs.existsSync(backup)) copyDir(backup, dest); await runBuild(node, root, log); } catch (e2: any) { log("Geri yükleme derlemesi: " + (e2?.message ?? e2)); }
+        throw new Error("Derleme başarısız, eski sürüm geri yüklendi: " + msg.slice(0, 300) + " · Günlük: " + logFile);
     }
-    return {
-        ok: false,
-        reason: "launcher-failed",
-        detail: spawnError || "güncelleyici 15 sn içinde başlamadı (antivirüs PowerShell'i engellemiş olabilir)",
-        logFile,
-        ...info
-    };
+    log("Derleme tamam");
+    return { ok: true, restartNeeded: true, logFile, ...info };
 }
 
-export async function quitDiscordForUpdate() {
+// Node.js yolu: PATH + yaygın kurulum yerleri (Discord, Node kurulmadan önce açıldıysa PATH'i eski olabilir)
+function findNode(): string | null {
+    const fs = require("fs");
+    const path = require("path");
+    const env = process.env;
+    const dirs = [
+        ...String(env.PATH ?? env.Path ?? "").split(path.delimiter),
+        env.ProgramFiles && path.join(env.ProgramFiles, "nodejs"),
+        env["ProgramFiles(x86)"] && path.join(env["ProgramFiles(x86)"], "nodejs"),
+        env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs", "nodejs"),
+        env.NVM_SYMLINK,
+        env.APPDATA && path.join(env.APPDATA, "npm"),
+    ].filter(Boolean) as string[];
+    const exe = process.platform === "win32" ? "node.exe" : "node";
+    for (const d of dirs) {
+        try {
+            const p = path.join(d.replace(/^"|"$/g, ""), exe);
+            if (fs.existsSync(p)) return p;
+        } catch { /* sonraki */ }
+    }
+    return null;
+}
+
+function runBuild(node: string, root: string, log: (m: string) => void): Promise<void> {
+    const { execFile } = require("child_process");
+    const env: Record<string, string | undefined> = { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "*" };
+    delete env.ELECTRON_RUN_AS_NODE;
+    return new Promise((resolve, reject) => {
+        execFile(node, ["scripts/build/build.mjs"], {
+            cwd: root,
+            timeout: 5 * 60_000,
+            maxBuffer: 32 * 1024 * 1024,
+            windowsHide: true,
+            env
+        }, (err: any, stdout: string, stderr: string) => {
+            const out = (String(stdout ?? "") + "\n" + String(stderr ?? "")).trim();
+            if (out) log(out.split(/\r?\n/).slice(-15).join("\n"));
+            if (err || /Build failed/i.test(String(stderr ?? ""))) {
+                const tail = String(stderr || err?.message || "").trim().split(/\r?\n/).slice(-3).join(" | ");
+                reject(new Error(tail || "derleme hatası"));
+            } else resolve();
+        });
+    });
+}
+
+// Derleme bittikten sonra Discord'u yeniden başlatır (yeni sürüm ancak böyle yüklenir)
+export async function relaunchDiscord() {
     const { app } = require("electron");
     setTimeout(() => {
-        try { app.exit(0); } catch { try { app.quit(); } catch { /* yut */ } }
-    }, 600);
+        try { app.relaunch(); app.exit(0); } catch { try { app.quit(); } catch { /* yut */ } }
+    }, 800);
     return true;
 }
