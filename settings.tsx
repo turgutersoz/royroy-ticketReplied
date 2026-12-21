@@ -490,17 +490,21 @@ function UpdatePanel() {
         }
     };
 
-    const install = () => {
+    // force: sürüm aynı olsa da GitHub'daki sürümü yeniden indirip derle (onarım / güncelleyici testi)
+    const install = (force = false) => {
         Alerts.show({
-            title: "TicketReplied güncelle",
-            body: "GitHub'daki yeni sürüm indirilecek, Vencord yeniden derlenecek ve açık Discord istemcileri kapanıp tekrar açılacak.",
-            confirmText: "Güncelle",
+            title: force ? "TicketReplied yeniden kur" : "TicketReplied güncelle",
+            body: (force
+                ? "GitHub'daki güncel sürüm (aynı sürüm olsa bile) yeniden indirilecek"
+                : "GitHub'daki yeni sürüm indirilecek")
+                + ", Vencord yeniden derlenecek ve açık Discord istemcileri kapanıp tekrar açılacak.",
+            confirmText: force ? "Yeniden kur" : "Güncelle",
             cancelText: "Vazgeç",
             onConfirm: async () => {
                 setBusy(true);
                 setStatus("Güncelleme indiriliyor...");
                 try {
-                    const res = await UpdateNative().installPluginUpdate({ currentVersion: PLUGIN_VERSION });
+                    const res = await UpdateNative().installPluginUpdate({ currentVersion: PLUGIN_VERSION, force });
                     if (!res?.ok) {
                         const r: any = res;
                         setNewer(r?.reason !== "already-latest");
@@ -533,8 +537,11 @@ function UpdatePanel() {
                 <Button size="small" variant="secondary" disabled={busy} onClick={() => { void check(); }}>
                     Güncellemeyi kontrol et
                 </Button>
-                <Button size="small" variant="primary" disabled={busy || !newer} onClick={install}>
+                <Button size="small" variant="primary" disabled={busy || !newer} onClick={() => install()}>
                     Güncelle
+                </Button>
+                <Button size="small" variant="secondary" disabled={busy} onClick={() => install(true)}>
+                    Yeniden kur
                 </Button>
             </div>
         </div>

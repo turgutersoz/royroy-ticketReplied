@@ -143,14 +143,14 @@ function copyDir(src: string, dest: string) {
     }
 }
 
-export async function installPluginUpdate(_: any, opts: { currentVersion: string; }) {
+export async function installPluginUpdate(_: any, opts: { currentVersion: string; force?: boolean; }) {
     const fs = require("fs");
     const path = require("path");
     const os = require("os");
     const { spawn } = require("child_process");
 
     const info = await checkPluginUpdate(_, opts);
-    if (!info.newer) return { ok: false, reason: "already-latest", ...info };
+    if (!info.newer && !opts?.force) return { ok: false, reason: "already-latest", ...info };
 
     const raw = await githubText(rawUrl("version.json"));
     const remote = JSON.parse(raw);
