@@ -33,6 +33,7 @@ import {
     RestAPI,
     SelectedChannelStore,
     SelectedGuildStore,
+    showToast,
     UserStore,
     VoiceStateStore,
     useEffect,
@@ -41,7 +42,7 @@ import {
     useStateFromStores,
 } from "@webpack/common";
 
-import { applyTicketTheme, settings } from "./settings";
+import { applyTicketTheme, LAST_VERSION_KEY, PLUGIN_NOTES, settings, UPDATED_AT_KEY } from "./settings";
 import managedStyle from "./styles.css?managed";
 import { PLUGIN_VERSION } from "./version";
 
@@ -2772,11 +2773,49 @@ async function notifyTicketUpdate() {
         if (!info?.newer) return;
         updateNoticeShown = true;
         Alerts.show({
-            title: "TicketReplied güncellemesi",
-            body: `Yeni sürüm ${info.remoteVersion} hazır (kurulu: ${info.currentVersion}).\n\nAyarlar → TicketReplied → Güncelle ile kurabilirsin.`,
-            confirmText: "Tamam"
+            title: "⬆️ TicketReplied güncellemesi var",
+            body: `Yeni sürüm ${info.remoteVersion} hazır (kurulu: ${info.currentVersion}).`
+                + (info.notes ? `\n\nYenilikler:\n${info.notes}` : "")
+                + "\n\n\"Şimdi güncelle\" dersen indirilip derlenir ve Discord kendiliğinden yeniden başlar (1-2 dakika).",
+            confirmText: "Şimdi güncelle",
+            cancelText: "Sonra",
+            onConfirm: () => { void updateNow(); }
         });
     } catch { /* ağ yoksa sessiz geç */ }
+}
+
+async function updateNow() {
+    showToast({ text: "TicketReplied indiriliyor ve derleniyor… Discord'u kapatma.", variant: "default" });
+    try {
+        const res: any = await Native.installPluginUpdate({ currentVersion: PLUGIN_VERSION });
+        if (!res?.ok) {
+            Alerts.show({ title: "Güncelleme yapılamadı", body: res?.reason === "already-latest" ? "Zaten güncel." : String(res?.detail ?? res?.reason ?? "bilinmeyen hata") });
+            return;
+        }
+        showToast({ text: `TicketReplied ${res.remoteVersion} derlendi, Discord yeniden başlatılıyor…`, variant: "success" });
+        await Native.relaunchDiscord();
+    } catch (e: any) {
+        Alerts.show({ title: "⚠️ Güncelleme başarısız", body: String(e?.message ?? e) + "\n\nAyarlar → TicketReplied üzerinden tekrar deneyebilirsin." });
+    }
+}
+
+// Güncellemeden sonraki ilk açılışta bir kez "Yenilikler" gösterilir. İlk kurulumda gösterilmez
+// (önceden kayıtlı sürüm yoksa ve eklentinin önbelleği de yoksa yeni kullanıcıdır).
+async function showWhatsNew() {
+    try {
+        const last: string | undefined = await DataStore.get(LAST_VERSION_KEY);
+        if (last === PLUGIN_VERSION) return;
+        await DataStore.set(LAST_VERSION_KEY, PLUGIN_VERSION);
+        const existingUser = last != null || (await DataStore.get(CACHE_KEY)) != null;
+        if (!existingUser) return;
+        await DataStore.set(UPDATED_AT_KEY, Date.now());
+        Alerts.show({
+            title: "🎉 TicketReplied güncellendi",
+            body: (last ? `${last} → ` : "Yeni sürüm: ") + PLUGIN_VERSION
+                + (PLUGIN_NOTES ? `\n\nYenilikler:\n${PLUGIN_NOTES}` : ""),
+            confirmText: "Tamam"
+        });
+    } catch { /* yut */ }
 }
 
 function firstChannelMention(m: any): string | null {
@@ -3270,7 +3309,8 @@ export default definePlugin({
         // Süre yazıları ve sayaç için dakikalık yenileme; sayaç DOM'u Discord yeniden çizerse diye 3 sn'de bir kontrol
         tickTimer = setInterval(() => bump(), 30000);
         counterInterval = setInterval(updateCounters, 3000);
-        setTimeout(() => { void notifyTicketUpdate(); }, 5000);
+        setTimeout(() => { void showWhatsNew(); }, 3000);
+        setTimeout(() => { void notifyTicketUpdate(); }, 8000);
     },
 
     stop() {

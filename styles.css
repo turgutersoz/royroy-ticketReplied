@@ -1545,3 +1545,17 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
     gap: 8px;
     flex-wrap: wrap;
 }
+
+/* Ayarlar: güncellemeden sonraki günlerde sürümün yanında "YENİ" */
+.vc-ticket-new-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+    background: var(--vc-ticket-replied-color, #57f287);
+    vertical-align: middle;
+}

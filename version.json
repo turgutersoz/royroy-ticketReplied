@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.6",
-    "notes":  "Guncelleme artik PowerShell kullanmiyor: Discord icinden indirip derler ve Discord\u0027u yeniden baslatir. Dosyalar commit\u0027e sabitlenerek indirilir (GitHub onbellegi karismaz).",
+    "version":  "1.1.7",
+    "notes":  "Yeni sürüm uyarısına \"Şimdi güncelle\" düğmesi eklendi. Güncellemeden sonra bir kez \"Yenilikler\" gösterilir ve ayarlarda 3 gün boyunca YENİ rozeti görünür.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",

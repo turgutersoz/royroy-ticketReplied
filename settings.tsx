@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Heading } from "@components/Heading";
@@ -24,6 +25,19 @@ import {
 } from "@webpack/common";
 
 import { PLUGIN_VERSION } from "./version";
+import versionInfo from "./version.json";
+
+// ---- sürüm notları ve "YENİ" işareti
+export const PLUGIN_NOTES = String((versionInfo as any)?.notes ?? "").trim();
+export const LAST_VERSION_KEY = "royroy-TicketReplied_lastVersion_v1";
+export const UPDATED_AT_KEY = "royroy-TicketReplied_updatedAt_v1";
+const NEW_BADGE_MS = 3 * 24 * 3600_000; // güncellemeden sonra 3 gün "YENİ" görünür
+
+/** Güncelleme sonrası 3 gün içindeyse true (ayarlardaki YENİ rozeti için) */
+export async function isRecentlyUpdated() {
+    const at = Number(await DataStore.get(UPDATED_AT_KEY)) || 0;
+    return at > 0 && Date.now() - at < NEW_BADGE_MS;
+}
 
 type RepliedMap = Record<string, true>;
 type GuildMap = Record<string, true>;
@@ -473,6 +487,8 @@ function UpdatePanel() {
     const [busy, setBusy] = useState(false);
     const [newer, setNewer] = useState(false);
     const [status, setStatus] = useState(`Kurulu sürüm: ${PLUGIN_VERSION}`);
+    const [isNew, setIsNew] = useState(false);
+    useEffect(() => { isRecentlyUpdated().then(setIsNew, () => { /* yut */ }); }, []);
 
     const check = async () => {
         setBusy(true);
@@ -532,7 +548,15 @@ function UpdatePanel() {
             <Paragraph className={Margins.bottom8}>
                 Kaynak: github.com/turgutersoz/royroy-ticketReplied
             </Paragraph>
-            <Paragraph className={Margins.bottom8}>{status}</Paragraph>
+            <Paragraph className={Margins.bottom8}>
+                {status}
+                {isNew && <span className="vc-ticket-new-badge" title="Bu sürüme yakın zamanda güncellendi">YENİ</span>}
+            </Paragraph>
+            {PLUGIN_NOTES && (
+                <Paragraph className={Margins.bottom8}>
+                    <b>{PLUGIN_VERSION} yenilikleri:</b> {PLUGIN_NOTES}
+                </Paragraph>
+            )}
             <div className="vc-ticket-replied-update-actions">
                 <Button size="small" variant="secondary" disabled={busy} onClick={() => { void check(); }}>
                     Güncellemeyi kontrol et
