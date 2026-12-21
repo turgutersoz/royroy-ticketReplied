@@ -1,13 +1,13 @@
 {
-    "version": "1.0.0",
-    "notes": "İlk GitHub sürümü. Ayarlar > TicketReplied üzerinden güncelleme kontrolü ve Güncelle düğmesi.",
-    "files": [
-        "index.tsx",
-        "settings.tsx",
-        "native.ts",
-        "styles.css",
-        "version.ts",
-        "version.json",
-        "update-apply.ps1"
-    ]
+    "version":  "1.1.0",
+    "notes":  "Closed temizligi hizlandirildi ve hatalara karsi guclendirildi (429 geri cekilme, okunur hata mesajlari, dogru transcript yedegi). Yeni: bot \u0027yanit bekleniyor\u0027 uyarisi atilan ticketleri toplu kapatma (masada Kapat dugmesi) ve sag tik ile tekli kapatma.",
+    "files":  [
+                  "index.tsx",
+                  "settings.tsx",
+                  "native.ts",
+                  "styles.css",
+                  "version.ts",
+                  "version.json",
+                  "update-apply.ps1"
+              ]
 }

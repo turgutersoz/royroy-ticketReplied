@@ -730,6 +730,7 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
 
 .vc-ticket-desk-cleanup {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 8px 12px 4px;
@@ -746,6 +747,11 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
     background: var(--vc-ticket-closed-color, #80848e);
     cursor: pointer;
     transition: filter .1s ease, opacity .1s ease;
+}
+
+.vc-ticket-desk-cleanup-btn--close {
+    background: var(--vc-ticket-attention-color, #f0b232);
+    color: #0b0b0b;
 }
 
 .vc-ticket-desk-cleanup-btn:hover:not(:disabled) {

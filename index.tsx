@@ -1660,22 +1660,36 @@ function DeskPanel() {
                     {ttBatch.running ? (
                         <>
                             <span className="vc-ticket-desk-cleanup-prog">
-                                ⏳ {ttBatch.done}/{ttBatch.total} · sildi:{ttBatch.deleted} · atladı:{ttBatch.skipped}{ttBatch.failed ? ` · hata:${ttBatch.failed}` : ""}{ttBatch.current ? ` · #${ttBatch.current}` : ""}
+                                ⏳ {ttBatch.done}/{ttBatch.total} · {ttBatch.kind === "close" ? "kapattı" : "sildi"}:{ttBatch.ok} · atladı:{ttBatch.skipped}{ttBatch.failed ? ` · hata:${ttBatch.failed}` : ""}{ttBatch.current ? ` · #${ttBatch.current}` : ""}
                             </span>
-                            <button type="button" className="vc-ticket-desk-cleanup-stop" onClick={() => { ttBatch.cancel = true; }}>Durdur</button>
+                            <button type="button" className="vc-ticket-desk-cleanup-stop" onClick={() => { ttBatch.cancel = true; bump(); }}>{ttBatch.cancel ? "Durduruluyor…" : "Durdur"}</button>
                         </>
                     ) : (() => {
                         const n = countClosed(guildId);
+                        const c = closeCandidates(guildId).length;
                         return (
-                            <button
-                                type="button"
-                                className="vc-ticket-desk-cleanup-btn"
-                                disabled={!n}
-                                title="Tüm closed ticketleri SIRAYLA transcript alıp (onay doğrulanınca) siler. Botu yormamak için teker teker ilerler; onay gelmeyeni ASLA silmez."
-                                onClick={() => ttRunBatch(guildId)}
-                            >
-                                🧹 Closed'leri temizle{n ? ` (${n})` : ""}
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    className="vc-ticket-desk-cleanup-btn vc-ticket-desk-cleanup-btn--close"
+                                    disabled={!c}
+                                    title={settings.store.ttCloseScope === "all"
+                                        ? "Kapanış mesajı atılmış (gri) ticketleri sırayla Close düğmesiyle kapatır."
+                                        : "Botun \"Ticket Yanıt Bekleniyor\" uyarısından sonra müşterinin yazmadığı ticketleri sırayla Close düğmesiyle kapatır."}
+                                    onClick={() => ttRunCloseBatch(guildId)}
+                                >
+                                    🔒 Kapat{c ? ` (${c})` : ""}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="vc-ticket-desk-cleanup-btn"
+                                    disabled={!n}
+                                    title="Tüm closed ticketleri SIRAYLA transcript alıp (onay doğrulanınca) siler. Onay gelmeyeni ASLA silmez."
+                                    onClick={() => ttRunBatch(guildId)}
+                                >
+                                    🧹 Closed'leri temizle{n ? ` (${n})` : ""}
+                                </button>
+                            </>
                         );
                     })()}
                 </div>
@@ -2362,6 +2376,7 @@ function TicketActionItems(channel: Channel) {
     return [
         <Menu.MenuItem key="rel" id="vc-ticket-release" label="Ticket'ı boşa bırak (sağa düşür)" action={() => releaseTicket(channel)} />,
         <Menu.MenuItem key="tr" id="vc-ticket-transfer" label="Ticket'ı başka yetkiliye aktar…" action={() => openTransferModal(channel)} />,
+        <Menu.MenuItem key="cl" id="vc-ticket-close" label="🔒 Ticket'ı kapat (Close)" color="danger" action={() => closeTicket(channel)} />,
     ];
 }
 
@@ -2488,22 +2503,115 @@ function ttNonce(): string {
     return (BigInt(Date.now() - 1420070400000) << 22n).toString();
 }
 
-async function ttClick(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string) {
-    const sid = AuthenticationStore?.getSessionId?.();
-    if (!sid) throw new Error("oturum (session) bulunamadı");
-    await RestAPI.post({
-        url: "/interactions",
-        body: {
-            type: 3, // MESSAGE_COMPONENT (düğmeye basma)
-            nonce: ttNonce(),
-            guild_id: guildId,
-            channel_id: channelId,
-            message_flags: flags ?? 0,
-            message_id: messageId,
-            application_id: appId,
-            session_id: sid,
-            data: { component_type: 2, custom_id: customId }
+// Discord'un REST hatası bir Error değil, { status, body } nesnesi olarak gelir: "undefined" yerine okunur metin üret.
+function ttErrText(e: any): string {
+    const status = Number(e?.status) || 0;
+    const msg = e?.body?.message ?? e?.text ?? e?.message;
+    if (status === 429) return "Discord hız sınırı (429)" + (msg ? ": " + msg : "");
+    if (status && msg) return "HTTP " + status + ": " + msg;
+    if (status) return "HTTP " + status;
+    if (msg) return String(msg);
+    return typeof e === "string" ? e : "bilinmeyen hata (ağ bağlantısı?)";
+}
+
+// 429'da Discord'un istediği bekleme (sn -> ms). Gövde ya da başlıktan okunur, yoksa artan bekleme.
+function ttRetryAfterMs(e: any, attempt: number): number {
+    const sec = Number(e?.body?.retry_after ?? e?.headers?.["retry-after"]);
+    const base = Number.isFinite(sec) && sec > 0 ? sec * 1000 : 2000 * (attempt + 1);
+    return base + 250 + Math.floor(Math.random() * 500);
+}
+
+// TÜM düğme basmaları (toplu temizlik, toplu kapatma, otomatik kapatma) TEK sıradan ve aralıklı geçer.
+// Böylece aynı anda çalışan akışlar bota üst üste yüklenip 429'a düşmez.
+const TT_CLICK_GAP = 1200;
+const TT_MAX_WAIT = 60000; // Discord bundan uzun bekletirse vazgeç ve nedeni bildir
+let ttClickChain: Promise<unknown> = Promise.resolve();
+let ttLastClick = 0;
+
+function ttClick(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string): Promise<void> {
+    const run = ttClickChain.then(() => ttClickNow(channelId, guildId, messageId, appId, flags, customId));
+    ttClickChain = run.catch(() => { /* sıra hatada da ilerlesin */ });
+    return run;
+}
+
+async function ttClickNow(channelId: string, guildId: string, messageId: string, appId: string, flags: number, customId: string) {
+    for (let attempt = 0; ; attempt++) {
+        const wait = ttLastClick + TT_CLICK_GAP - Date.now();
+        if (wait > 0) await ttSleep(wait);
+        ttLastClick = Date.now();
+        const sid = AuthenticationStore?.getSessionId?.(); // yeniden bağlanınca değişebilir: her denemede oku
+        if (!sid) throw new Error("oturum (session) bulunamadı");
+        try {
+            await RestAPI.post({
+                url: "/interactions",
+                body: {
+                    type: 3, // MESSAGE_COMPONENT (düğmeye basma)
+                    nonce: ttNonce(),
+                    guild_id: guildId,
+                    channel_id: channelId,
+                    message_flags: flags ?? 0,
+                    message_id: messageId,
+                    application_id: appId,
+                    session_id: sid,
+                    data: { component_type: 2, custom_id: customId }
+                }
+            });
+            return;
+        } catch (e: any) {
+            const status = Number(e?.status) || 0;
+            if (status === 429 && attempt < 6) {
+                const ms = ttRetryAfterMs(e, attempt);
+                if (ms > TT_MAX_WAIT) throw new Error("Discord hız sınırı: " + Math.ceil(ms / 1000) + " sn beklenmesi istendi, sonra tekrar dene");
+                ttLastClick = Date.now() + ms; // döngü başı bu kadar bekler; sıradaki diğer basmalar da
+                continue;
+            }
+            // Geçici sunucu / ağ hatası: birkaç kez artan aralıkla dene
+            if ((status >= 500 || !status) && attempt < 2) { await ttSleep(1500 * (attempt + 1)); continue; }
+            throw new Error(ttErrText(e));
         }
+    }
+}
+
+// Belirli bir kanalda koşulu sağlayan mesajı bekler. Gateway olayları (yeni mesaj, düzenleme,
+// sana özel/ephemeral mesaj) anında yakalanır; REST'ten görünmeyen onaylar da böylece kaçmaz.
+// poll: yedek kontrol (REST ya da yerel store), pollMs aralıkla çağrılır.
+interface TtWaiter { channelId: string; pred(m: any): boolean; done(m: any): void; }
+const ttWaiters = new Set<TtWaiter>();
+
+function ttFeed(message: any) {
+    if (!ttWaiters.size || !message?.channel_id) return;
+    for (const w of [...ttWaiters]) {
+        if (w.channelId !== message.channel_id) continue;
+        let ok = false;
+        try { ok = w.pred(message); } catch { /* yut */ }
+        if (ok) w.done(message);
+    }
+}
+
+function ttWait(channelId: string, pred: (m: any) => boolean, timeoutMs: number, poll?: () => any, pollMs = 5000): Promise<any | null> {
+    return new Promise(resolve => {
+        let finished = false;
+        let polling = false;
+        let lastPoll = Date.now();
+        const finish = (m: any) => {
+            if (finished) return;
+            finished = true;
+            ttWaiters.delete(w);
+            clearTimeout(to);
+            clearInterval(iv);
+            resolve(m);
+        };
+        const w: TtWaiter = { channelId, pred, done: finish };
+        ttWaiters.add(w);
+        const to = setTimeout(() => finish(null), timeoutMs);
+        const iv = setInterval(async () => {
+            if (ttBatch.running && ttBatch.cancel) return finish(null);
+            if (!poll || polling || Date.now() - lastPoll < pollMs) return;
+            polling = true;
+            try { const m = await poll(); if (m) finish(m); } catch { /* yut */ }
+            lastPoll = Date.now();
+            polling = false;
+        }, 500);
     });
 }
 
@@ -2680,22 +2788,33 @@ async function ttTranscriptsChannelId(guildId: string, confirmMsg: any): Promise
 
 // Ticket Tool transcript dosyasını (#transcripts kanalındaki .html eki) indirir.
 // Başarılıysa kaydedilen yolu, bulamazsa null döner. Yedek alınamazsa ticket SİLİNMEZ.
-async function ttBackup(guildId: string, channelName: string, confirmMsg: any): Promise<string | null> {
+// afterId verilirse (toplu temizlik) yalnız o andan SONRA gelen dosyalar aday olur: art arda işlenen
+// kanallarda bir öncekinin transcript'i yanlışlıkla yedeklenip bu kanal silinmesin.
+async function ttBackup(guildId: string, channelName: string, confirmMsg: any, afterId?: string): Promise<string | null> {
     try {
         const tcId = await ttTranscriptsChannelId(guildId, confirmMsg);
         if (!tcId) return null;
         const num = (channelName.match(/\d+/) || [])[0] || "";
-        const msgs = await ttFetchMessages(tcId, 20); // en yeni -> eski (az önce üretilen üstte)
         const dir = (settings.store.ttBackupDir || "").trim();
-        let candidate: any = null;
-        for (const m of msgs) {
-            const atts = m?.attachments ?? [];
-            const html = atts.find((a: any) => /\.html?$/i.test(String(a?.filename ?? a?.name ?? "")));
-            if (!html?.url) continue;
-            const hay = String(html.filename ?? html.name ?? "") + " " + messageFullText(m);
-            if (num && hay.includes(num)) { candidate = html; break; }   // ticket no eşleşti
-            if (!candidate) candidate = html;                            // yoksa en yeni html aday
+        const htmlOf = (m: any) => (m?.attachments ?? []).find((a: any) => /\.html?$/i.test(String(a?.filename ?? a?.name ?? "")));
+        const isNew = (m: any) => !afterId || ttSnowGt(String(m?.id), afterId);
+        const matches = (m: any) => {
+            const h = htmlOf(m);
+            if (!h?.url || !isNew(m)) return false;
+            return !num || (String(h.filename ?? h.name ?? "") + " " + messageFullText(m)).includes(num);
+        };
+        let msgs = await ttFetchMessages(tcId, 20); // en yeni -> eski (az önce üretilen üstte)
+        let hit = msgs.find(matches);
+        if (!hit && afterId) {
+            // Dosya henüz düşmemiş olabilir: #transcripts kanalına gelmesini bekle
+            hit = await ttWait(tcId, matches, 10000, async () => (await ttFetchMessages(tcId, 10)).find(matches), 3000);
+            if (!hit) {
+                msgs = await ttFetchMessages(tcId, 20);
+                hit = msgs.find(m => isNew(m) && htmlOf(m)?.url); // numara eşleşmedi: tıklamadan sonraki en yeni dosya
+            }
         }
+        if (!hit && !afterId) hit = msgs.find(m => htmlOf(m)?.url);
+        const candidate: any = hit ? htmlOf(hit) : null;
         if (candidate?.url) {
             const fname = channelName + "__" + (candidate.filename ?? candidate.name ?? "transcript.html");
             const line = new Date().toISOString() + "  " + channelName + "  " + (candidate.filename ?? "");
@@ -2703,6 +2822,7 @@ async function ttBackup(guildId: string, channelName: string, confirmMsg: any): 
         }
         // .html eki yok: online transcript linkini kaydet (fallback)
         for (const m of msgs) {
+            if (!isNew(m)) continue;
             const e = (m?.embeds ?? [])[0];
             const fieldUrl = (e?.fields ?? []).map((f: any) => String(f?.value ?? "")).join(" ").match(/https?:\/\/\S+/)?.[0];
             const url = e?.url || fieldUrl || (typeof m?.content === "string" ? (m.content.match(/https?:\/\/\S+transcript\S*/i)?.[0]) : null);
@@ -2712,33 +2832,52 @@ async function ttBackup(guildId: string, channelName: string, confirmMsg: any): 
     } catch { return null; }
 }
 
-interface TtBatch { running: boolean; total: number; done: number; deleted: number; skipped: number; failed: number; current: string; cancel: boolean; }
-const ttBatch: TtBatch = { running: false, total: 0, done: 0, deleted: 0, skipped: 0, failed: 0, current: "", cancel: false };
+type TtResult = "ok" | "skipped" | "failed";
+interface TtBatch { running: boolean; kind: "cleanup" | "close"; total: number; done: number; ok: number; skipped: number; failed: number; current: string; cancel: boolean; notes: string[]; }
+const ttBatch: TtBatch = { running: false, kind: "cleanup", total: 0, done: 0, ok: 0, skipped: 0, failed: 0, current: "", cancel: false, notes: [] };
 function ttSleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 function ttSnowGt(a: string, b: string) { try { return BigInt(a) > BigInt(b); } catch { return a > b; } }
+function ttSnowAt(ms: number) { return (BigInt(Math.max(0, ms - 1420070400000)) << 22n).toString(); }
 
-function countClosed(guildId: string): number {
-    try {
-        const pref = (settings.store.ttClosedPrefix || "closed").toLowerCase();
-        if (!pref) return 0;
-        const data: any = GuildChannelStore.getChannels(guildId);
-        let n = 0;
-        for (const entry of data?.SELECTABLE ?? []) {
-            const c = entry?.channel;
-            if (c && typeof c.name === "string" && c.name.toLowerCase().startsWith(pref)) n++;
-        }
-        return n;
-    } catch { return 0; }
+// Son atlanma/hata nedeni (tekli işlemde kullanıcıya gösterilir, toplu işlemde özete eklenir)
+let ttLastWhy = "";
+function ttNote(name: string, why: string) {
+    ttLastWhy = why;
+    if (ttBatch.running && ttBatch.notes.length < 8) ttBatch.notes.push("#" + name + ": " + why);
 }
 
-async function ttFetchMessages(channelId: string, limit: number, depth = 0): Promise<any[]> {
-    const res: any = await RestAPI.get({ url: `/channels/${channelId}/messages`, query: { limit }, retries: 2 }).catch((e: any) => e);
-    if (res?.status === 429 && depth < 4) { await ttSleep((Number(res.body?.retry_after) || 2) * 1000 + 500); return ttFetchMessages(channelId, limit, depth + 1); }
-    return Array.isArray(res?.body) ? res.body : [];
+function ttClosedPrefix() { return (settings.store.ttClosedPrefix || "closed").toLowerCase(); }
+
+function closedChannels(guildId: string): Channel[] {
+    try {
+        const pref = ttClosedPrefix();
+        if (!pref) return [];
+        const data: any = GuildChannelStore.getChannels(guildId);
+        const out: Channel[] = [];
+        for (const entry of data?.SELECTABLE ?? []) {
+            const c = entry?.channel;
+            if (c && typeof c.name === "string" && c.name.toLowerCase().startsWith(pref)) out.push(c);
+        }
+        return out;
+    } catch { return []; }
+}
+
+function countClosed(guildId: string): number {
+    return closedChannels(guildId).length;
+}
+
+async function ttFetchMessages(channelId: string, limit: number, query: Record<string, string> = {}, depth = 0): Promise<any[]> {
+    const res: any = await RestAPI.get({ url: `/channels/${channelId}/messages`, query: { limit, ...query }, retries: 2 }).catch((e: any) => e);
+    if (res?.status === 429 && depth < 5) { await ttSleep(Math.min(ttRetryAfterMs(res, depth), TT_MAX_WAIT)); return ttFetchMessages(channelId, limit, query, depth + 1); }
+    // Sessizce [] dönmek "panel bulunamadı" gibi yanlış bir nedene yol açıyordu: gerçek hatayı bildir
+    if (!Array.isArray(res?.body)) throw new Error("mesajlar alınamadı: " + ttErrText(res));
+    return res.body;
 }
 
 // Tek bir closed kanalı güvenle temizle.
-async function ttCleanupOne(channelId: string, guildId: string): Promise<"deleted" | "skipped" | "failed"> {
+async function ttCleanupOne(channelId: string, guildId: string): Promise<TtResult> {
+    const name = ChannelStore.getChannel(channelId)?.name || channelId;
+    ttLock.add(channelId); // tekli otomatik kapatma akışı bu kanala karışmasın
     try {
         const msgs = await ttFetchMessages(channelId, 50); // en yeni -> eski
         // Kapatma paneli: Transcript (ve Delete) düğmeleri olan bot mesajı
@@ -2747,88 +2886,221 @@ async function ttCleanupOne(channelId: string, guildId: string): Promise<"delete
             const b = ttButtons(m);
             if (b.transcript) { panelMsg = m; btns = b; break; }
         }
-        if (!panelMsg || !btns.del) return "skipped"; // panel yoksa / silme düğmesi yoksa DOKUNMA
+        if (!panelMsg || !btns.del) { ttNote(name, "Transcript/Delete paneli bulunamadı"); return "skipped"; }
         const appId = panelMsg.author?.id;
         const flags = panelMsg.flags ?? 0;
         const phrase = simplify(settings.store.ttTranscriptSavedPhrase || "transcript saved to");
-        const ch = ChannelStore.getChannel(channelId);
-        const name = ch?.name || channelId;
+        const sinceId = msgs[0]?.id ?? "0";
+        const clickAt = Date.now();
+        // Onay: tıklamadan SONRA gelen yeni bot mesajı ya da panelin tıklamadan sonraki düzenlemesi
+        const isConfirm = (m: any) => !(m?.author && m.author.bot === false)
+            && !!phrase && messageFullText(m).includes(phrase)
+            && (ttSnowGt(String(m?.id), String(sinceId)) || toMs(m?.edited_timestamp) >= clickAt - 2000);
 
         // TAZE transcript al ve "saved" onayını BEKLE. (Zaten alınmış olsa bile yeniden alınır:
         // hem onay doğrulanır hem #transcripts'te indirilecek güncel dosya en üstte olur.)
-        const sinceId = msgs[0]?.id ?? "0";
         await ttClick(channelId, guildId, panelMsg.id, appId, flags, btns.transcript!);
         const sec = Math.max(5, Number(settings.store.ttTimeoutSec) || 25);
-        const deadline = Date.now() + sec * 1000;
-        let confirmMsg: any = null;
-        while (Date.now() < deadline && !ttBatch.cancel) {
-            await ttSleep(2000);
-            const recent = await ttFetchMessages(channelId, 8);
-            for (const m of recent) {
-                if (!m?.author || m.author.bot === false) continue;
-                if (!ttSnowGt(String(m.id), String(sinceId))) continue; // sadece click'ten SONRAKİ mesaj
-                if (phrase && messageFullText(m).includes(phrase)) { confirmMsg = m; break; }
-            }
-            if (confirmMsg) break;
-        }
-        if (!confirmMsg) return "skipped"; // ONAY YOK -> SİLME
+        const confirmMsg = await ttWait(channelId, isConfirm, sec * 1000, async () => (await ttFetchMessages(channelId, 8)).find(isConfirm));
+        if (ttBatch.cancel) return "skipped";
+        if (!confirmMsg) { ttNote(name, "transcript onayı " + sec + " sn içinde gelmedi"); return "skipped"; } // ONAY YOK -> SİLME
 
         // YEDEK (Ticket Tool dosyası) -> alınamazsa SİLME
         if (settings.store.ttBackupBeforeDelete !== false) {
-            await ttSleep(800); // #transcripts dosyası yazılsın
-            const saved = await ttBackup(guildId, name, confirmMsg);
-            if (!saved) return "skipped"; // yedek yok -> ticketi BIRAK
+            const saved = await ttBackup(guildId, name, confirmMsg, ttSnowAt(clickAt - 1000));
+            if (!saved) { ttNote(name, "yerel yedek alınamadı"); return "skipped"; } // yedek yok -> ticketi BIRAK
         }
 
         await ttClick(channelId, guildId, panelMsg.id, appId, flags, btns.del!); // onay+yedek var -> SİL
-        return "deleted";
-    } catch { return "failed"; }
+        return "ok";
+    } catch (e) {
+        ttNote(name, ttErrText(e));
+        return "failed";
+    } finally {
+        ttLock.delete(channelId);
+    }
 }
 
-async function ttBatchGo(guildId: string, chans: any[]) {
-    ttBatch.running = true; ttBatch.cancel = false;
-    ttBatch.total = chans.length; ttBatch.done = 0; ttBatch.deleted = 0; ttBatch.skipped = 0; ttBatch.failed = 0; ttBatch.current = "";
+// =================================================================
+// TICKET KAPATMA: Ticket Tool'un "Close" düğmesine basar, "emin misin?" sorusu gelirse
+// onu da onaylar. Kanal "closed-" olunca ya da kapanış paneli düşünce başarılı sayılır.
+// =================================================================
+function ttCloseButton(m: any): { cid: string; exact: boolean; } | null {
+    const want = simplify(settings.store.ttCloseLabel || "Close");
+    if (!want) return null;
+    let loose: string | null = null;
+    for (const row of (Array.isArray(m?.components) ? m.components : [])) {
+        for (const c of (row?.components ?? [])) {
+            if (c?.type !== 2 || typeof c?.custom_id !== "string") continue;
+            const lbl = simplify(String(c.label ?? ""));
+            if (lbl === want) return { cid: c.custom_id, exact: true };
+            if (!loose && lbl.includes(want)) loose = c.custom_id; // ör. "Close With Reason": yalnız yedek
+        }
+    }
+    return loose ? { cid: loose, exact: false } : null;
+}
+
+function ttLooksClosed(m: any) {
+    if (ttButtons(m).transcript) return true;
+    const t = messageFullText(m);
+    return t.includes("ticket closed") || t.includes("closed by");
+}
+
+async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult> {
+    ttLastWhy = "";
+    const ch = ChannelStore.getChannel(channelId);
+    const name = ch?.name || channelId;
+    const pref = ttClosedPrefix();
+    const isClosedNow = () => !!pref && (ChannelStore.getChannel(channelId)?.name || "").toLowerCase().startsWith(pref);
+    if (!ch) { ttNote(name, "kanal bulunamadı"); return "skipped"; }
+    if (isClosedNow()) { ttNote(name, "zaten kapalı"); return "skipped"; }
+    try {
+        // Close düğmesi genelde ticketin İLK (karşılama) mesajında olur; yoksa son mesajlara bakılır
+        type Found = { m: any; b: { cid: string; exact: boolean; }; } | null;
+        const scan = (list: any[], prev: Found): Found => {
+            let best = prev;
+            for (const m of list) {
+                if (best?.b.exact) break;
+                if (!m?.author?.bot) continue;
+                const b = ttCloseButton(m);
+                if (b && (!best || b.exact)) best = { m, b };
+            }
+            return best;
+        };
+        let found = scan(await ttFetchMessages(channelId, 10, { after: channelId }), null);
+        const recent = await ttFetchMessages(channelId, 50);
+        if (!found?.b.exact) found = scan(recent, found);
+        if (!found) { ttNote(name, "Close düğmesi bulunamadı"); return "skipped"; }
+        const { m: src, b: btn } = found;
+
+        const sinceId = String(recent[0]?.id ?? channelId);
+        const isNew = (m: any) => ttSnowGt(String(m?.id), sinceId) && !(m?.author && m.author.bot === false);
+        const closedPoll = () => isClosedNow() ? { closedByName: true } : null;
+
+        await ttClick(channelId, guildId, src.id, src.author.id, src.flags ?? 0, btn.cid);
+        // Bot ya doğrudan kapatır ya da "emin misin?" diye sorar (çoğu zaman sana özel/ephemeral mesaj)
+        const step = await ttWait(channelId, m => isNew(m) && (ttLooksClosed(m) || !!ttCloseButton(m)), 15000, closedPoll, 1000);
+        if (!step) {
+            if (isClosedNow()) return "ok";
+            ttNote(name, ttBatch.cancel ? "durduruldu" : "bot Close düğmesine yanıt vermedi");
+            return ttBatch.cancel ? "skipped" : "failed";
+        }
+        if (step.closedByName || isClosedNow() || ttLooksClosed(step)) return "ok";
+
+        const confirm = ttCloseButton(step)!;
+        await ttClick(channelId, guildId, step.id, step.author?.id ?? src.author.id, step.flags ?? 0, confirm.cid);
+        const done = await ttWait(channelId, m => isNew(m) && ttLooksClosed(m), 15000, closedPoll, 1000);
+        if (done || isClosedNow()) return "ok";
+        ttNote(name, "kapanış onaylanmadı");
+        return "failed";
+    } catch (e) {
+        ttNote(name, ttErrText(e));
+        return "failed";
+    }
+}
+
+/** Kapatılmaya aday: gri (closed) durumdaki ticket. Varsayılan: yalnız botun "yanıt bekleniyor" uyarısı. */
+function isCloseCandidate(r: Result) {
+    if (r.state !== "closed") return false;
+    return settings.store.ttCloseScope === "all" || !!r.closedByBot;
+}
+
+function closeCandidates(guildId: string): Channel[] {
+    const out: Channel[] = [];
+    try {
+        const data: any = GuildChannelStore.getChannels(guildId);
+        for (const entry of data?.SELECTABLE ?? []) {
+            const ch = entry?.channel as Channel | undefined;
+            if (!isTicketChannel(ch) || isPinnedTicket(ch)) continue;
+            if (isCloseCandidate(computeState(ch))) out.push(ch);
+        }
+    } catch { /* yut */ }
+    return out.sort((a, b) => snowflakeTime(a.id) - snowflakeTime(b.id)); // en eski önce
+}
+
+function closeTicket(channel: Channel) {
+    Alerts.show({
+        title: "🔒 Ticketi kapat",
+        body: "#" + channel.name + " Ticket Tool'un Close düğmesiyle kapatılsın mı?\n(Onay sorusu gelirse otomatik onaylanır.)",
+        confirmText: "Kapat",
+        cancelText: "Vazgeç",
+        onConfirm: async () => {
+            const r = await ttCloseOne(channel.id, channel.guild_id!);
+            if (r !== "ok") Alerts.show({ title: "⚠️ Ticket kapatılamadı", body: "#" + channel.name + ": " + (ttLastWhy || "bilinmeyen hata") });
+        }
+    });
+}
+
+async function ttBatchGo(guildId: string, kind: TtBatch["kind"], chans: Channel[]) {
+    Object.assign(ttBatch, { running: true, kind, cancel: false, total: chans.length, done: 0, ok: 0, skipped: 0, failed: 0, current: "", notes: [] });
     bump();
-    const GAP = 3500; // kanallar arası bekleme (botu şişirmemek için)
+    // Her kanalda bot yanıtı zaten beklendiği için kanallar arası kısa bir nefes yeterli
+    const GAP = 1500;
     for (const c of chans) {
         if (ttBatch.cancel) break;
         ttBatch.current = c.name; bump();
-        const r = await ttCleanupOne(c.id, guildId);
-        if (r === "deleted") ttBatch.deleted++; else if (r === "failed") ttBatch.failed++; else ttBatch.skipped++;
+        let r: TtResult;
+        if (kind === "close") {
+            const live = ChannelStore.getChannel(c.id);
+            if (live && !isCloseCandidate(computeState(live))) { ttNote(c.name, "durum değişti (müşteri yazmış olabilir)"); r = "skipped"; }
+            else r = await ttCloseOne(c.id, guildId);
+        } else {
+            r = await ttCleanupOne(c.id, guildId);
+        }
+        if (r === "ok") ttBatch.ok++; else if (r === "failed") ttBatch.failed++; else ttBatch.skipped++;
         ttBatch.done++; bump();
-        if (!ttBatch.cancel) await ttSleep(GAP);
+        if (!ttBatch.cancel && ttBatch.done < ttBatch.total) await ttSleep(GAP);
     }
     const canceled = ttBatch.cancel;
     ttBatch.running = false; ttBatch.current = ""; bump();
+    const close = kind === "close";
+    const title = close ? "🔒 Toplu kapatma" : "🧹 Closed temizliği";
     Alerts.show({
-        title: canceled ? "🧹 Toplu kapatma durduruldu" : "🧹 Toplu kapatma bitti",
-        body: "Silindi: " + ttBatch.deleted +
-            "\nAtlandı (onay/panel yok): " + ttBatch.skipped +
+        title: title + (canceled ? " durduruldu" : " bitti"),
+        body: (close ? "Kapatıldı: " : "Silindi: ") + ttBatch.ok +
+            "\nAtlandı: " + ttBatch.skipped +
             (ttBatch.failed ? "\nHata: " + ttBatch.failed : "") +
             "\nİşlenen: " + ttBatch.done + " / " + ttBatch.total +
-            "\n\nAtlananlar silinmedi — transcript'siz veya paneli olmayanlar elle kontrol edilebilir."
+            (ttBatch.notes.length ? "\n\nAyrıntı:\n" + ttBatch.notes.join("\n") : "") +
+            (close ? "" : "\n\nAtlananlar silinmedi — elle kontrol edilebilir.")
     });
 }
 
 function ttRunBatch(guildId: string) {
     if (ttBatch.running) return;
-    const pref = (settings.store.ttClosedPrefix || "closed").toLowerCase();
-    const data: any = GuildChannelStore.getChannels(guildId);
-    const chans: any[] = [];
-    for (const entry of data?.SELECTABLE ?? []) {
-        const c = entry?.channel;
-        if (c && typeof c.name === "string" && pref && c.name.toLowerCase().startsWith(pref)) chans.push(c);
-    }
+    const pref = ttClosedPrefix();
+    const chans = closedChannels(guildId);
     if (!chans.length) { Alerts.show({ title: "Temiz 👍", body: "Kapatılacak \"" + pref + "\" kanalı bulunamadı." }); return; }
     Alerts.show({
-        title: "🧹 Toplu kapatma",
+        title: "🧹 Closed temizliği",
         body: chans.length + " adet \"" + pref + "\" kanalı bulundu.\n\n" +
-            "Her biri SIRAYLA işlenecek: transcript alınıp (zaten varsa doğrulanıp) ancak \"saved\" onayı görülünce silinecek. " +
-            "Onay gelmeyen veya paneli olmayan kanallar SİLİNMEZ, atlanır. Botu yormamak için teker teker, aralıklı ilerler.\n\n" +
+            "Her biri SIRAYLA işlenecek: transcript alınıp ancak \"saved\" onayı görülünce silinecek. " +
+            "Onay gelmeyen veya paneli olmayan kanallar SİLİNMEZ, atlanır.\n\n" +
             "Başlatılsın mı?",
         confirmText: "Başlat",
         cancelText: "Vazgeç",
-        onConfirm: () => { ttBatchGo(guildId, chans); }
+        onConfirm: () => { ttBatchGo(guildId, "cleanup", chans); }
+    });
+}
+
+function ttRunCloseBatch(guildId: string) {
+    if (ttBatch.running) return;
+    const chans = closeCandidates(guildId);
+    const all = settings.store.ttCloseScope === "all";
+    if (!chans.length) {
+        Alerts.show({ title: "Kapatılacak ticket yok 👍", body: all ? "Kapanış mesajı atılmış (gri) ticket yok." : "Botun \"yanıt bekleniyor\" uyarısı atıp müşterinin sonra yazmadığı ticket yok." });
+        return;
+    }
+    const list = chans.slice(0, 20).map(c => "#" + c.name).join(", ") + (chans.length > 20 ? " …" : "");
+    Alerts.show({
+        title: "🔒 Ticketleri kapat",
+        body: chans.length + " ticket kapatılacak (" + (all ? "kapanış mesajı atılmış tüm gri ticketler" : "bot \"yanıt bekleniyor\" uyarısı sonrası müşteri yazmamış") + "):\n" + list + "\n\n" +
+            "Her biri sırayla Close düğmesiyle kapatılır; o arada müşteri yazmışsa atlanır. " +
+            "Kanallar \"" + ttClosedPrefix() + "-\" olur; silmek için sonra \"Closed'leri temizle\"yi kullan.\n\n" +
+            "Başlatılsın mı?",
+        confirmText: "Kapat",
+        cancelText: "Vazgeç",
+        onConfirm: () => { ttBatchGo(guildId, "close", chans); }
     });
 }
 
@@ -2852,6 +3124,7 @@ export default definePlugin({
     flux: {
         MESSAGE_CREATE({ message, optimistic }: { message: any; optimistic?: boolean; }) {
             if (optimistic) return;
+            ttFeed(message);
             try { autoCloseOnMessage(message); } catch { /* otomasyon hatası renklendirmeyi bozmasın */ }
             const cached = restCache.get(message?.channel_id);
             if (cached) {
@@ -2870,6 +3143,7 @@ export default definePlugin({
         },
         MESSAGE_UPDATE({ message }: { message: any; }) {
             // "Transcript saved" onayı panel mesajının düzenlenmesiyle de gelebilir
+            ttFeed(message);
             try { autoCloseOnEdit(message); } catch { /* yut */ }
         },
         MESSAGE_DELETE({ id, channelId }: { id: string; channelId: string; }) {
@@ -2928,6 +3202,8 @@ export default definePlugin({
         tickTimer = counterInterval = null;
         for (const p of ttPending.values()) if (p.timer) clearTimeout(p.timer);
         ttPending.clear();
+        ttBatch.cancel = true;
+        for (const w of [...ttWaiters]) w.done(null);
         ttLock.clear();
         ttMyClose.clear();
         ttPanel.clear();

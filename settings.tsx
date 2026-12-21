@@ -666,6 +666,19 @@ export const settings = definePluginSettings({
         description: "Kapatılan ticket kanalının adının başı (Ticket Tool /close sonrası kanalı böyle adlandırır)",
         default: "closed",
     },
+    ttCloseLabel: {
+        type: OptionType.STRING,
+        description: "Kapat düğmesinin yazısı (Ticket Tool karşılama mesajı ve onay sorusu)",
+        default: "Close",
+    },
+    ttCloseScope: {
+        type: OptionType.SELECT,
+        description: "🔒 Kapat düğmesi hangi ticketleri kapatsın",
+        options: [
+            { label: "Yalnız botun \"yanıt bekleniyor\" uyarısı atılanlar", value: "bot", default: true },
+            { label: "Kapanış mesajı atılmış tüm gri ticketler (bot + yetkili)", value: "all" },
+        ],
+    },
     ttBackupBeforeDelete: {
         type: OptionType.BOOLEAN,
         description: "💾 SİLMEDEN ÖNCE YEDEKLE: Ticket Tool transcript dosyasını diske indir; yedek alınamazsa ticket SİLİNMEZ (ne olur ne olmaz)",
