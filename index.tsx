@@ -6,7 +6,6 @@
 
 import * as DataStore from "@api/DataStore";
 import ErrorBoundary from "@components/ErrorBoundary";
-import { sendMessage } from "@utils/discord";
 import { closeModal, openModal } from "@utils/modal";
 import definePlugin, { PluginNative } from "@utils/types";
 import { Channel } from "@vencord/discord-types";
@@ -128,10 +127,8 @@ interface Msg {
     handoff?: Handoff;       // ticket aktarma / boşa bırakma mesajı
 }
 
-/** Masadan gönderilen aktarma / boşa bırakma mesajları (müşteri de görür; herkesin eklentisi bunlardan anlar) */
+/** Eski sürümde kanala düşmüş aktarma / boşa bırakma mesajları (yalnız geçmişi okumak için; artık gönderilmez) */
 type Handoff = { type: "release"; } | { type: "transfer"; to: string; };
-const RELEASE_TEXT = "↩️ Bu ticket yeniden sıraya alındı, en kısa sürede bir yetkili sizinle ilgilenecek.";
-const transferText = (id: string) => `➡️ Bu ticket <@${id}> yetkilisine aktarıldı, sizinle bundan sonra o ilgilenecek.`;
 
 function handoffOf(content: unknown): Handoff | undefined {
     if (typeof content !== "string") return undefined;
@@ -1889,7 +1886,6 @@ function DeskMine() {
     const [hover, setHover] = useState<{ id: string; rect: DOMRect; } | null>(null);
     const [mode, setMode] = useState<null | "release" | "transfer">(null);
     const [sel, setSel] = useState<Set<string>>(() => new Set());
-    const [withMsg, setWithMsg] = useState(true);
     const [mineTab, setMineTab] = useState<"normal" | "pinned" | "claimed">("normal");
     const [claimFrom, setClaimFrom] = useState<string>("all");
 
@@ -1986,12 +1982,12 @@ function DeskMine() {
     const allSelected = ids.length > 0 && ids.every(id => sel.has(id));
     const toggleOne = (id: string) => setSel(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     const toggleAll = () => setSel(allSelected ? new Set() : new Set(ids));
-    const startMode = (m: "release" | "transfer") => { setMode(m); setSel(new Set()); setWithMsg(true); };
+    const startMode = (m: "release" | "transfer") => { setMode(m); setSel(new Set()); };
     const cancelMode = () => { setMode(null); setSel(new Set()); };
     const confirmBulk = () => {
         const chosen = ids.filter(id => sel.has(id));
         if (!chosen.length) return;
-        if (mode === "release") { bulkApply(chosen, "release", withMsg); cancelMode(); }
+        if (mode === "release") { bulkApply(chosen, "release"); cancelMode(); }
         else if (mode === "transfer" && guildId) { openBulkTransferModal(guildId, chosen); cancelMode(); }
     };
 
@@ -2026,12 +2022,6 @@ function DeskMine() {
                         <input type="checkbox" checked={allSelected} onChange={toggleAll} />
                         Hepsini seç ({sel.size}/{ids.length})
                     </label>
-                    {mode === "release" && (
-                        <label className="vc-ticket-check" onClick={e => e.stopPropagation()}>
-                            <input type="checkbox" checked={withMsg} onChange={e => setWithMsg((e.currentTarget as HTMLInputElement).checked)} />
-                            Müşteriye mesaj gönder
-                        </label>
-                    )}
                     <div className="vc-ticket-desk-bulk-acts">
                         <button type="button" className="vc-ticket-desk-bulk-confirm" disabled={sel.size === 0} onClick={confirmBulk}>
                             ✓ Onayla ({sel.size})
@@ -2120,16 +2110,14 @@ function DeskMine() {
 
 // ---- ticket aktarma / boşa bırakma
 
-/** Boşa bırakma: mesaj açıksa kanala düşer (herkese senkron); kapalıysa sessiz & yerel. */
-function doRelease(channelId: string, withMsg: boolean) {
-    if (withMsg) sendMessage(channelId, { content: RELEASE_TEXT });
-    else setLocalHandoff(channelId, { type: "release", ts: Date.now() });
+/** Boşa bırakma: kanala mesaj gitmez; yalnız senin paneline yerel olarak yansır. */
+function doRelease(channelId: string) {
+    setLocalHandoff(channelId, { type: "release", ts: Date.now() });
 }
 
-/** Aktarma: mesaj açıksa kanala düşer (hedef + herkese senkron); kapalıysa sessiz & yerel. */
-function doTransfer(channelId: string, toId: string, withMsg: boolean) {
-    if (withMsg) sendMessage(channelId, { content: transferText(toId) });
-    else setLocalHandoff(channelId, { type: "transfer", to: toId, ts: Date.now() });
+/** Aktarma: kanala mesaj gitmez; yalnız senin paneline yerel olarak yansır. */
+function doTransfer(channelId: string, toId: string) {
+    setLocalHandoff(channelId, { type: "transfer", to: toId, ts: Date.now() });
 }
 
 /** DEVRAL: başka staff'ın (ör. DC'den ayrılmış) aktif ticketlerini kendine çek. Kanala MESAJ GİTMEZ
@@ -2166,40 +2154,25 @@ function collectByStaff(guildId: string) {
     return [...map.values()].sort((a, b) => b.ids.length - a.ids.length);
 }
 
-/** Toplu boşa düşürme/aktarma. Mesaj açıksa kanallara hafif aralıkla gönderilir (rate-limit). */
-function bulkApply(ids: string[], type: "release" | "transfer", withMsg: boolean, toId?: string) {
-    ids.forEach((id, i) => {
-        if (!ChannelStore.getChannel(id)) return;
-        if (withMsg) {
-            setTimeout(() => {
-                if (type === "release") sendMessage(id, { content: RELEASE_TEXT });
-                else if (toId) sendMessage(id, { content: transferText(toId) });
-            }, i * 400);
-        } else {
-            setLocalHandoff(id, type === "release" ? { type: "release", ts: Date.now() } : { type: "transfer", to: toId, ts: Date.now() });
-        }
-    });
+/** Toplu boşa düşürme/aktarma — kanala mesaj gitmez. */
+function bulkApply(ids: string[], type: "release" | "transfer", toId?: string) {
+    for (const id of ids) {
+        if (!ChannelStore.getChannel(id)) continue;
+        setLocalHandoff(id, type === "release" ? { type: "release", ts: Date.now() } : { type: "transfer", to: toId, ts: Date.now() });
+    }
 }
 
 function ReleaseModal({ props, channel, close }: { props: any; channel: Channel; close(): void; }) {
-    const [withMsg, setWithMsg] = useState(true);
     const actions: any[] = [
         { text: "Vazgeç", variant: "secondary", onClick: () => close() },
-        { text: "Boşa bırak", variant: "primary", onClick: () => { doRelease(channel.id, withMsg); close(); } },
+        { text: "Boşa bırak", variant: "primary", onClick: () => { doRelease(channel.id); close(); } },
     ];
     return (
         <Modal {...props} title={`#${channel.name} boşa bırak`} actions={actions}>
             <div className="vc-ticket-transfer">
                 <div className="vc-ticket-transfer-note">
-                    {withMsg
-                        ? "Ticket senin listenden düşer ve herkesin sağ panelindeki Cevapsızlara gelir (yanıp söner)."
-                        : "Sessiz: ticket yalnız senin panelinden düşüp kendi Cevapsızına gelir. Müşteriye ve diğer yetkililere bir şey yansımaz."}
+                    Ticket yalnız senin panelinden düşüp Cevapsızlara gelir. Kanala mesaj gitmez; müşteri ve diğer yetkililer bir şey görmez.
                 </div>
-                <label className="vc-ticket-check">
-                    <input type="checkbox" checked={withMsg} onChange={e => setWithMsg((e.currentTarget as HTMLInputElement).checked)} />
-                    Müşteriye mesaj gönder
-                </label>
-                {withMsg && <div className="vc-ticket-transfer-note">Gidecek mesaj: {RELEASE_TEXT}</div>}
             </div>
         </Modal>
     );
@@ -2242,7 +2215,6 @@ function staffList(guildId: string): StaffRow[] {
 function TransferModal({ props, channel, close }: { props: any; channel: Channel; close(): void; }) {
     const [q, setQ] = useState("");
     const [pick, setPick] = useState<StaffRow | null>(null);
-    const [withMsg, setWithMsg] = useState(true);
     const all = staffList(channel.guild_id!);
     const qq = searchable(q);
     const list = qq ? all.filter(r => searchable(r.name).includes(qq)) : all;
@@ -2255,7 +2227,7 @@ function TransferModal({ props, channel, close }: { props: any; channel: Channel
             disabled: !pick,
             onClick: () => {
                 if (!pick) return;
-                doTransfer(channel.id, pick.id, withMsg);
+                doTransfer(channel.id, pick.id);
                 close();
             },
         },
@@ -2281,13 +2253,9 @@ function TransferModal({ props, channel, close }: { props: any; channel: Channel
                         </div>
                     ))}
                 </div>
-                <label className="vc-ticket-check">
-                    <input type="checkbox" checked={withMsg} onChange={e => setWithMsg((e.currentTarget as HTMLInputElement).checked)} />
-                    Müşteriye mesaj gönder
-                </label>
-                {withMsg
-                    ? <div className="vc-ticket-transfer-note">Ticket'a gidecek mesaj (müşteri de görür): {pick ? transferText(pick.id).replace(`<@${pick.id}>`, "@" + pick.name) : transferText("…").replace("<@…>", "@yetkili")}</div>
-                    : <div className="vc-ticket-transfer-note">Sessiz: ticket yalnız senin panelinden düşer. Müşteriye ve seçtiğin yetkiliye bir şey gitmez.</div>}
+                <div className="vc-ticket-transfer-note">
+                    Ticket yalnız senin panelinden düşer. Kanala mesaj gitmez; müşteri ve seçtiğin yetkili bir şey görmez.
+                </div>
             </div>
         </Modal>
     );
@@ -2308,7 +2276,6 @@ function openTransferModal(channel: Channel) {
 function BulkTransferModal({ props, guildId, ids, close }: { props: any; guildId: string; ids: string[]; close(): void; }) {
     const [q, setQ] = useState("");
     const [pick, setPick] = useState<StaffRow | null>(null);
-    const [withMsg, setWithMsg] = useState(true);
     const all = staffList(guildId);
     const qq = searchable(q);
     const list = qq ? all.filter(r => searchable(r.name).includes(qq)) : all;
@@ -2321,7 +2288,7 @@ function BulkTransferModal({ props, guildId, ids, close }: { props: any; guildId
             disabled: !pick,
             onClick: () => {
                 if (!pick) return;
-                bulkApply(ids, "transfer", withMsg, pick.id);
+                bulkApply(ids, "transfer", pick.id);
                 close();
             },
         },
@@ -2347,14 +2314,8 @@ function BulkTransferModal({ props, guildId, ids, close }: { props: any; guildId
                         </div>
                     ))}
                 </div>
-                <label className="vc-ticket-check">
-                    <input type="checkbox" checked={withMsg} onChange={e => setWithMsg((e.currentTarget as HTMLInputElement).checked)} />
-                    Müşteriye mesaj gönder
-                </label>
                 <div className="vc-ticket-transfer-note">
-                    {withMsg
-                        ? "Seçili her ticket'a aktarma mesajı gider (müşteri de görür) ve herkese yansır."
-                        : "Sessiz: ticketler yalnız senin panelinden düşer. Müşteriye ve seçtiğin yetkiliye bir şey gitmez."}
+                    Ticketler yalnız senin panelinden düşer. Kanala mesaj gitmez; müşteri ve seçtiğin yetkili bir şey görmez.
                 </div>
             </div>
         </Modal>

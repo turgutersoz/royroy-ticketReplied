@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.9",
-    "notes":  "Yeni sürüm artık kendiliğinden fark edilir: güncelleme her 30 dakikada bir kontrol edilir (ayarlardan değiştirilebilir), \"Sonra\" denirse 4 saat sonra yeniden hatırlatılır. Güncellemeden sonra eklenti kartında \"🆕 sürümüne güncellendi\" yazar.",
+    "version":  "1.1.10",
+    "notes":  "Boşa bırak / aktarma kanala mesaj göndermiyor",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
