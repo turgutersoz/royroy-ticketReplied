@@ -1,0 +1,549 @@
+.vc-qr-editor {
+    padding: 4px 0 8px;
+}
+
+.vc-qr-item {
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+}
+
+.vc-qr-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-qr-row button,
+.vc-qr-actions button {
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: var(--text-default, #dbdee1);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 12px;
+}
+
+.vc-qr-row .vc-qr-toggle {
+    flex: 1;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    background: none;
+    padding: 4px 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vc-qr-short {
+    font-family: var(--font-code, monospace);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-qr-row .vc-qr-del {
+    color: #ed4245;
+}
+
+.vc-qr-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vc-qr-warn {
+    color: #faa61a !important;
+}
+
+.vc-qr-actions {
+    margin-top: 4px;
+}
+
+.vc-qr-modal {
+    padding: 4px 0 8px;
+}
+
+/* Sıralama penceresi (menüden açılan ↑↓) */
+.vc-qr-reorder {
+    padding: 4px 0 8px;
+}
+
+.vc-qr-reorder-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 7px;
+    margin-bottom: 6px;
+}
+
+.vc-qr-reorder-title {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-default, #dbdee1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-qr-reorder-row button {
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: var(--text-default, #dbdee1);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 14px;
+}
+
+.vc-qr-reorder-row button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* "!" yazınca açılan autocomplete popup (Discord komut menüsü gibi) */
+.vc-qr-ac {
+    position: fixed;
+    z-index: 3000;
+    max-height: 360px;
+    overflow-y: auto;
+    border-radius: 10px;
+    background: var(--background-floating, #111214);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    padding: 6px;
+}
+
+.vc-qr-ac-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--channels-default, #949ba4);
+}
+
+.vc-qr-ac-bolt {
+    color: var(--brand-500, #5865f2);
+}
+
+.vc-qr-ac-q {
+    color: var(--text-default, #dbdee1);
+}
+
+.vc-qr-ac-sub {
+    opacity: 0.8;
+}
+
+.vc-qr-ac-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.vc-qr-ac-foot {
+    padding: 7px 8px 3px;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--channels-default, #949ba4);
+    opacity: 0.8;
+    border-top: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.06));
+}
+
+.vc-qr-ac-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.vc-qr-ac-item:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
+}
+
+.vc-qr-ac-item.vc-qr-ac-sel {
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 22%, transparent);
+    box-shadow: inset 2px 0 0 var(--brand-500, #5865f2);
+}
+
+.vc-qr-ac-dot {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.vc-qr-ac-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-default, #dbdee1);
+    flex-shrink: 0;
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-qr-ac-sc {
+    font-family: var(--font-code, monospace);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 28%, transparent);
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.vc-qr-ac-prev {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- 📋 düğmesinden açılan 4 bölümlü pencere (modal) */
+.vc-qr-winroot {
+    max-width: 94vw;
+}
+
+.vc-qr-win {
+    padding: 2px 0 4px;
+}
+
+.vc-qr-win-hint {
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+    margin-bottom: 10px;
+}
+
+.vc-qr-win-cols {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.vc-qr-win-col {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    padding: 6px;
+    background: var(--background-secondary-alt, rgba(0, 0, 0, 0.12));
+}
+
+.vc-qr-win-col[data-over="1"] {
+    outline: 2px dashed var(--brand-500, #5865f2);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 10%, transparent);
+}
+
+.vc-qr-win-col[data-colored="1"] {
+    border-top: 4px solid var(--sec);
+}
+
+/* bölüm (sütun) sırasını sürükleme */
+.vc-qr-win-col[data-secdrag="1"] {
+    opacity: 0.4;
+}
+
+.vc-qr-win-col[data-secover="1"] {
+    box-shadow: inset 3px 0 0 var(--brand-500, #5865f2);
+}
+
+.vc-qr-win-colname[draggable="true"] {
+    cursor: grab;
+}
+
+.vc-qr-win-colname[draggable="true"]:active {
+    cursor: grabbing;
+}
+
+.vc-qr-win-colhead {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 7px 8px;
+    color: var(--header-secondary, #b5bac1);
+    border-radius: 7px;
+}
+
+.vc-qr-win-col[data-colored="1"] .vc-qr-win-colhead {
+    background: color-mix(in srgb, var(--sec) 22%, transparent);
+    color: #fff;
+}
+
+.vc-qr-win-coltop {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.vc-qr-win-colname {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.vc-qr-win-count {
+    flex: 0 0 auto;
+    margin-right: auto;
+    font-weight: 600;
+    opacity: 0.6;
+}
+
+.vc-qr-win-delcol {
+    flex: 0 0 auto;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 0 5px;
+    border-radius: 4px;
+    opacity: 0.75;
+}
+
+.vc-qr-win-delcol:hover {
+    opacity: 1;
+    color: #fff;
+    background: #ed4245;
+}
+
+.vc-qr-win-rename {
+    flex: 1;
+}
+
+.vc-qr-win-addsec {
+    cursor: pointer;
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.1));
+    background: transparent;
+    color: var(--text-default, #dbdee1);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-right: 8px;
+}
+
+.vc-qr-win-addsec:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+}
+
+.vc-qr-win-empty {
+    padding: 8px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+    opacity: 0.45;
+    text-align: center;
+}
+
+.vc-qr-win-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.vc-qr-win-item:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.06));
+}
+
+.vc-qr-win-item[data-drag="1"] {
+    opacity: 0.4;
+}
+
+.vc-qr-win-ins {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--brand-500, #5865f2);
+    margin: 1px 2px 3px;
+}
+
+/* bölüm rengi + ad/renk düzenleme */
+.vc-qr-win-dot {
+    flex: 0 0 auto;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.vc-qr-win-editcol {
+    flex: 0 0 auto;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 4px;
+    border-radius: 4px;
+    opacity: 0.75;
+}
+
+.vc-qr-win-editcol:hover {
+    opacity: 1;
+    color: #fff;
+    background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.vc-qr-win-edithead {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    padding: 2px 0 4px;
+    text-transform: none;
+}
+
+.vc-qr-win-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+}
+
+.vc-qr-win-swatch,
+.vc-qr-win-swatch-none {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    cursor: pointer;
+    padding: 0;
+    border: 2px solid transparent;
+}
+
+.vc-qr-win-swatch[data-sel="1"] {
+    border-color: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.vc-qr-win-swatch-none {
+    background: transparent;
+    border: 2px dashed var(--text-muted, #949ba4);
+}
+
+.vc-qr-win-swatch-none[data-sel="1"] {
+    border-color: #fff;
+}
+
+.vc-qr-win-swatch-done {
+    margin-left: auto;
+    border: none;
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 2px 8px;
+}
+
+.vc-qr-win-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.vc-qr-win-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text-default, #dbdee1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.vc-qr-win-sc {
+    font-family: var(--font-code, monospace);
+    font-size: 11px;
+    color: var(--text-muted, #949ba4);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-qr-win-moving .vc-qr-win-title,
+.vc-qr-win-moving .vc-qr-win-sc {
+    color: #fff;
+}
+
+.vc-qr-win-edit {
+    flex: 0 0 auto;
+    border: none;
+    background: none;
+    color: var(--text-muted, #949ba4);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    opacity: 0;
+}
+
+.vc-qr-win-item:hover .vc-qr-win-edit {
+    opacity: 1;
+}
+
+.vc-qr-win-edit:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: #fff;
+}
+
+.vc-qr-win-foot {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    width: 100%;
+}
+
+.vc-qr-win-fbtn {
+    cursor: pointer;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.vc-qr-win-fbtn-primary {
+    background: var(--brand-500, #5865f2);
+    color: #fff;
+}
+
+.vc-qr-win-fbtn-primary:hover {
+    background: var(--brand-560, #4752c4);
+}
+
+.vc-qr-win-fbtn-ghost {
+    background: transparent;
+    color: var(--text-default, #dbdee1);
+}
+
+.vc-qr-win-fbtn-ghost:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+}

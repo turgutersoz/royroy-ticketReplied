@@ -793,6 +793,35 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
 
 .vc-ticket-desk-claim-btn:hover { filter: brightness(1.12); }
 
+/* Devral: isim altında renk/durum kırılımı (hangi renkte kaç ticket) */
+.vc-ticket-desk-claim-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 3px;
+}
+.vc-ticket-desk-claim-cnt {
+    --vc-tc: var(--vc-ticket-staff-color, #5865f2);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--vc-tc) 60%, #ffffff);
+}
+.vc-ticket-desk-claim-cntdot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--vc-tc);
+}
+.vc-ticket-desk-claim-cnt[data-state="mine"]     { --vc-tc: var(--vc-ticket-replied-color, #57f287); }
+.vc-ticket-desk-claim-cnt[data-state="staff"]    { --vc-tc: var(--vc-ticket-staff-color, #5865f2); }
+.vc-ticket-desk-claim-cnt[data-state="awaiting"] { --vc-tc: var(--vc-ticket-attention-other-color, #e8d44d); }
+.vc-ticket-desk-claim-cnt[data-state="button"]   { --vc-tc: var(--vc-ticket-button-color, #eb459e); }
+.vc-ticket-desk-claim-cnt[data-state="closed"]   { --vc-tc: var(--vc-ticket-closed-color, #80848e); }
+.vc-ticket-desk-claim-cnt[data-state="none"]     { --vc-tc: var(--vc-ticket-none-color, #ed4245); }
+
 /* Devral: açılır grup (yetkilinin ticketlerini devralmadan önce gör) */
 .vc-ticket-desk-claim-group { margin-bottom: 6px; }
 .vc-ticket-desk-claim-group .vc-ticket-desk-claim-row { margin-bottom: 0; cursor: pointer; }

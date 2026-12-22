@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.12",
-    "notes":  "Yerel sabitleme + yerel ad (sadece sende), Devral: yetkiliye tiklayinca ticketleri gor + tek tek devral + secili vurgu, masada hizli kanal butonu (quickChannel)",
+    "version":  "1.1.13",
+    "notes":  "Devral: yetkili isminin altinda renk/durum kirilimi (hangi renkte kac ticket). Ayrica repoda royroy-quickReplies alt klasoru (Hazir Cevaplar plugini, bos gelir).",
     "files":  [
                   "index.tsx",
                   "settings.tsx",

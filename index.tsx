@@ -1614,6 +1614,15 @@ function DeskClaim({ guildId }: { guildId: string; }) {
                                 <div className="vc-ticket-desk-body">
                                     <div className="vc-ticket-desk-name">{g.name}</div>
                                     <div className="vc-ticket-desk-who">{g.ids.length} aktif ticket</div>
+                                    <div className="vc-ticket-desk-claim-counts">
+                                        {CLAIM_COUNT_ORDER.map(s => g.counts[s.k]
+                                            ? (
+                                                <span key={s.k} className="vc-ticket-desk-claim-cnt" data-state={s.k} title={`${g.counts[s.k]} ${s.label}`}>
+                                                    <span className="vc-ticket-desk-claim-cntdot" />{g.counts[s.k]}
+                                                </span>
+                                            )
+                                            : null)}
+                                    </div>
                                 </div>
                                 <button
                                     type="button"
@@ -2237,8 +2246,9 @@ function bulkClaim(ids: string[], from?: string) {
 }
 
 /** Aktif ticketleri, o an sahibi olan BAŞKA staff'a göre grupla (devral sekmesi için). */
-function collectByStaff(guildId: string) {
-    const map = new Map<string, { name: string; ids: string[]; avatar?: string; }>();
+type StaffGroup = { name: string; ids: string[]; avatar?: string; counts: Record<string, number>; };
+function collectByStaff(guildId: string): StaffGroup[] {
+    const map = new Map<string, StaffGroup>();
     const data: any = GuildChannelStore.getChannels(guildId);
     for (const entry of data?.SELECTABLE ?? []) {
         const ch = entry?.channel as Channel | undefined;
@@ -2251,11 +2261,21 @@ function collectByStaff(guildId: string) {
         const staffEv = r.history.find(h => h.kind === "staff" && !h.botClose); // bot kapanış mesajını yetkili sayma
         const name = r.lastStaff || staffEv?.name || "Yetkili";       // gerçek son yetkili (bot adı değil)
         let e = map.get(name);
-        if (!e) map.set(name, e = { name, ids: [], avatar: staffEv?.avatar });
+        if (!e) map.set(name, e = { name, ids: [], avatar: staffEv?.avatar, counts: {} });
         e.ids.push(ch!.id);
+        e.counts[r.state] = (e.counts[r.state] ?? 0) + 1;             // renk/durum kırılımı
     }
     return [...map.values()].sort((a, b) => b.ids.length - a.ids.length);
 }
+// Devral'da isim altındaki renkli sayı rozetlerinin sırası + anlamı
+const CLAIM_COUNT_ORDER: { k: string; label: string; }[] = [
+    { k: "awaiting", label: "cevap bekliyor" },
+    { k: "staff", label: "cevaplanmış, bekliyor" },
+    { k: "button", label: "buton (kullanıcı/yetkili)" },
+    { k: "mine", label: "sende" },
+    { k: "none", label: "ilk yanıt yok" },
+    { k: "closed", label: "bot kapanış uyarısı" },
+];
 
 /** Toplu boşa düşürme/aktarma — kanala mesaj gitmez. */
 function bulkApply(ids: string[], type: "release" | "transfer", toId?: string) {
