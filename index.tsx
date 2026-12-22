@@ -94,6 +94,35 @@ function isPinnedTicket(channel: Channel) {
     return !channel.parent_id && !/^\D*\d+$/.test(channel.name);
 }
 
+// ---- Yerel (sadece bende görünen) sabitleme + ad değiştirme ----
+// Vencord ayar deposuna HER ZAMAN düz (proxy olmayan) nesne yazılır; yoksa kayıt sessizce düşer.
+function isLocalPinned(id: string) {
+    return !!(settings.store.localPins as Record<string, true> | undefined)?.[id];
+}
+function toggleLocalPin(id: string) {
+    const p: Record<string, true> = {};
+    for (const [k, v] of Object.entries(settings.store.localPins ?? {})) if (v) p[String(k)] = true;
+    if (p[id]) delete p[id]; else p[id] = true;
+    settings.store.localPins = p;
+    bump();
+}
+function localNameOf(id: string) {
+    const n = (settings.store.localNames as Record<string, string> | undefined)?.[id];
+    return n ? String(n) : "";
+}
+function setLocalName(id: string, name: string) {
+    const o: Record<string, string> = {};
+    for (const [k, v] of Object.entries(settings.store.localNames ?? {})) if (v) o[String(k)] = String(v);
+    const t = (name ?? "").trim();
+    if (t) o[id] = t; else delete o[id];
+    settings.store.localNames = o;
+    bump();
+}
+/** Listede gösterilecek ad: yerel ad varsa o, yoksa gerçek kanal adı. */
+function displayNameOf(channel: Channel) {
+    return localNameOf(channel.id) || channel.name;
+}
+
 function isTicketChannel(channel: Channel | null | undefined): channel is Channel {
     if (!channel?.name || !isGuildEnabled(channel.guild_id)) return false;
     const prefix = (settings.store.prefix || "ticket-").toLowerCase();
@@ -1466,7 +1495,7 @@ function DeskSearch({ guildId, selected, query, setQuery }: { guildId: string; s
             {suggestions.length > 0 && (
                 <div className="vc-ticket-desk-chips">
                     {suggestions.map(sg => (
-                        <span key={sg.id} className="vc-ticket-desk-chip" role="button" onMouseDown={e => { e.preventDefault(); setQuery(sg.name); }}>
+                        <span key={sg.id} className="vc-ticket-desk-chip" role="button" title={`${sg.name} — ${sg.tickets} tickette etiketlendi (aramak için tıkla). Not: bu "etiketlenme" sayısıdır; Devral'daki sayı o yetkilinin SAHİBİ olduğu aktif ticketlerdir, farklı olabilir.`} onMouseDown={e => { e.preventDefault(); setQuery(sg.name); }}>
                             {sg.name} <b>{sg.tickets}</b>
                         </span>
                     ))}
@@ -1549,7 +1578,11 @@ function DeskSearch({ guildId, selected, query, setQuery }: { guildId: string; s
 // ---- masa: DEVRAL sekmesi (DC'den ayrılan / başka staff'ın aktif ticketlerini kendine çek)
 function DeskClaim({ guildId }: { guildId: string; }) {
     useRevision();
+    const selected = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId());
     const groups = collectByStaff(guildId);
+    const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+    const toggle = (name: string) => setExpanded(prev => { const n = new Set(prev); if (n.has(name)) n.delete(name); else n.add(name); return n; });
+    const now = Date.now();
     const claimAll = (name: string, ids: string[]) => {
         Alerts.show({
             title: "Ticketleri devral",
@@ -1562,27 +1595,70 @@ function DeskClaim({ guildId }: { guildId: string; }) {
     return (
         <>
             <div className="vc-ticket-desk-sub">
-                Başka yetkililerin aktif ticketleri · "Devral" sana geçirir (kanala mesaj gitmez)
+                Başka yetkililerin aktif ticketleri · satıra tıkla = ticketleri gör · tek tek devralabilirsin (kanala mesaj gitmez)
             </div>
             {groups.length === 0 && <div className="vc-ticket-desk-empty">Başka staff'ta aktif ticket yok 🎉</div>}
             <div className="vc-ticket-desk-list">
-                {groups.map(g => (
-                    <div key={g.name} className="vc-ticket-desk-claim-row">
-                        {g.avatar ? <img className="vc-ticket-desk-av" src={g.avatar} alt="" /> : <span className="vc-ticket-desk-av vc-ticket-desk-av--none" />}
-                        <div className="vc-ticket-desk-body">
-                            <div className="vc-ticket-desk-name">{g.name}</div>
-                            <div className="vc-ticket-desk-who">{g.ids.length} aktif ticket</div>
+                {groups.map(g => {
+                    const isOpen = expanded.has(g.name);
+                    return (
+                        <div key={g.name} className="vc-ticket-desk-claim-group" data-open={isOpen ? "1" : "0"}>
+                            <div
+                                className="vc-ticket-desk-claim-row"
+                                role="button"
+                                title={isOpen ? "Ticketleri gizle" : "Ticketleri gör (devralmadan önce)"}
+                                onClick={() => toggle(g.name)}
+                            >
+                                <span className="vc-ticket-desk-claim-caret">{isOpen ? "▾" : "▸"}</span>
+                                {g.avatar ? <img className="vc-ticket-desk-av" src={g.avatar} alt="" /> : <span className="vc-ticket-desk-av vc-ticket-desk-av--none" />}
+                                <div className="vc-ticket-desk-body">
+                                    <div className="vc-ticket-desk-name">{g.name}</div>
+                                    <div className="vc-ticket-desk-who">{g.ids.length} aktif ticket</div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="vc-ticket-desk-claim-btn"
+                                    title={`${g.name} adlı yetkilinin ${g.ids.length} aktif ticketinin HEPSİNİ kendine çek`}
+                                    onClick={e => { e.stopPropagation(); claimAll(g.name, g.ids); }}
+                                >
+                                    Devral ({g.ids.length})
+                                </button>
+                            </div>
+                            {isOpen && (
+                                <div className="vc-ticket-desk-claim-sub">
+                                    {g.ids.map(id => {
+                                        const ch = ChannelStore.getChannel(id);
+                                        if (!ch) return null;
+                                        const r = computeState(ch);
+                                        return (
+                                            <div
+                                                key={id}
+                                                className="vc-ticket-desk-claim-tick"
+                                                data-state={r.state}
+                                                data-selected={selected === id ? "1" : "0"}
+                                                role="button"
+                                                title="Tıkla: ticket'a git (önizle)"
+                                                onClick={() => NavigationRouter.transitionTo(`/channels/${guildId}/${id}`)}
+                                            >
+                                                <span className="vc-ticket-desk-mine-hash">#</span>
+                                                <span className="vc-ticket-desk-claim-tickname">{displayNameOf(ch)}</span>
+                                                {r.last && <span className="vc-ticket-time">{ago(r.last.ts, now)}</span>}
+                                                <button
+                                                    type="button"
+                                                    className="vc-ticket-desk-claim-one"
+                                                    title="Sadece bu ticket'ı devral"
+                                                    onClick={e => { e.stopPropagation(); bulkClaim([id], g.name); }}
+                                                >
+                                                    Devral
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
-                        <button
-                            type="button"
-                            className="vc-ticket-desk-claim-btn"
-                            title={`${g.name} adlı yetkilinin ${g.ids.length} aktif ticketini kendine çek`}
-                            onClick={() => claimAll(g.name, g.ids)}
-                        >
-                            Devral ({g.ids.length})
-                        </button>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         </>
     );
@@ -1953,9 +2029,12 @@ function DeskMine() {
         // gri (closed) eskiden yeniye (artan); turuncu ve yeşiller yeniden eskiye (azalan).
         return ta === 2 ? lastTs(a) - lastTs(b) : lastTs(b) - lastTs(a);
     };
-    claimedItems.sort(byTwoTier);
-    normalItems.sort(byTwoTier);
-    pinnedItems.sort(byTwoTier);
+    // Yerel sabitlenenler kendi listesinin EN ÜSTÜNDE kalsın (önemli ticket gözden kaçmasın).
+    const localPinFirst = (a: (typeof items)[number], b: (typeof items)[number]) => (+isLocalPinned(b.id) - +isLocalPinned(a.id));
+    const sortMine = (a: (typeof items)[number], b: (typeof items)[number]) => localPinFirst(a, b) || byTwoTier(a, b);
+    claimedItems.sort(sortMine);
+    normalItems.sort(sortMine);
+    pinnedItems.sort(sortMine);
     // Devralınanları "kimden alındığı"na göre grupla (alt sekmeler); eski devralmalarda kaynak yoksa "Diğer".
     const claimFromOf = (i: { r: Result; }) => i.r.claimedFrom || "Diğer";
     const claimSources = [...new Set(claimedItems.map(claimFromOf))].sort((a, b) => a.localeCompare(b, "tr"));
@@ -2007,6 +2086,26 @@ function DeskMine() {
                     style={{ left: pills.left + 8, top: pills.bottom - 34, width: Math.max(0, pills.width - 16) }}
                     onClick={() => scrollToUnread("down")}>
                     ↓ {pills.below} yeni müşteri mesajı
+                </div>
+            )}
+            {/* hızlı erişim: sık lazım olan kanala (ör. ex-talep) masadan çıkmadan git */}
+            {settings.store.quickChannel?.trim() && guildId && (
+                <div className="vc-ticket-desk-quickchan">
+                    <button type="button" className="vc-ticket-desk-quickbtn"
+                        title={`#${settings.store.quickChannel.trim().replace(/^#/, "")} kanalına git`}
+                        onClick={() => {
+                            const want = settings.store.quickChannel.trim().replace(/^#/, "").toLowerCase();
+                            const data: any = GuildChannelStore.getChannels(guildId);
+                            let target: Channel | undefined;
+                            for (const entry of data?.SELECTABLE ?? []) {
+                                const c = entry?.channel as Channel | undefined;
+                                if (c?.name?.toLowerCase() === want) { target = c; break; }
+                            }
+                            if (target) NavigationRouter.transitionTo(`/channels/${guildId}/${target.id}`);
+                            else Alerts.show({ title: "Kanal bulunamadı", body: `"${settings.store.quickChannel}" adında bir kanal bulunamadı.` });
+                        }}>
+                        # {settings.store.quickChannel.trim().replace(/^#/, "")}
+                    </button>
                 </div>
             )}
             {/* başlık ile oda bilgisi arasındaki toplu işlem çubuğu */}
@@ -2076,6 +2175,7 @@ function DeskMine() {
                         data-handoff={r.handoff?.type}
                         data-claimed={r.claimed ? "1" : "0"}
                         data-mention={r.mentionActive ? "1" : "0"}
+                        data-localpin={isLocalPinned(id) ? "1" : "0"}
                         role="button"
                         title={mode ? "Seç / seçimi kaldır" : stateLabel(r)}
                         onClick={() => mode ? toggleOne(id) : NavigationRouter.transitionTo(`/channels/${guildId}/${id}`)}
@@ -2086,7 +2186,10 @@ function DeskMine() {
                         {mode && <input type="checkbox" className="vc-ticket-desk-mine-check" checked={sel.has(id)} onChange={() => toggleOne(id)} onClick={e => e.stopPropagation()} />}
                         {unread && <span className="vc-ticket-desk-mine-ndot" title="Yeni müşteri mesajı (okunmadı)" />}
                         <span className="vc-ticket-desk-mine-hash">#</span>
-                        <span className="vc-ticket-desk-mine-name">{isPinnedTicket(ch) && "📌 "}{ch.name}</span>
+                        <span className="vc-ticket-desk-mine-name">
+                            {(isPinnedTicket(ch) || isLocalPinned(id)) && "📌 "}{displayNameOf(ch)}
+                            {localNameOf(id) && <span className="vc-ticket-desk-mine-orig" title="Gerçek kanal adı">{ch.name}</span>}
+                        </span>
                         {r.claimed && <span className="vc-ticket-claimed" title="Devraldın — başka yetkiliden kendine çektin">🤝</span>}
                         {r.claimed && r.claimedFrom && mineTab === "claimed" && claimFrom === "all" && <span className="vc-ticket-claimed-from" title={`${r.claimedFrom} adlı yetkiliden devraldın`}>{r.claimedFrom}</span>}
                         {r.state === "closed" && (r.closedByBot || r.closedBotTag) && <span className="vc-ticket-botclose" title={r.closedBotTag ? "Ticket kapandıktan sonra bot bir mesaj attı (sayaç kapanışta kalır)" : "Kapanışı bot otomatik attı (yetkili eli değil)"}>bot</span>}
@@ -2103,7 +2206,7 @@ function DeskMine() {
                     </div>
                 );
             })}
-            {hovered && hoveredCh && hover && <HoverCard r={hovered.r} rect={hover.rect} channelName={hoveredCh.name} />}
+            {hovered && hoveredCh && hover && <HoverCard r={hovered.r} rect={hover.rect} channelName={displayNameOf(hoveredCh)} />}
         </div>
     );
 }
@@ -2188,6 +2291,43 @@ function releaseTicket(channel: Channel) {
         if (key) closeModal(key);
     };
     key = openModal(props => <ErrorBoundary><ReleaseModal props={props} channel={channel} close={() => close(props)} /></ErrorBoundary>);
+}
+
+function LocalNameModal({ props, channel, close }: { props: any; channel: Channel; close(): void; }) {
+    const [name, setName] = useState(localNameOf(channel.id));
+    const save = () => { setLocalName(channel.id, name); close(); };
+    const actions: any[] = [
+        { text: "Vazgeç", variant: "secondary", onClick: () => close() },
+        { text: "Kaydet", variant: "primary", onClick: save },
+    ];
+    return (
+        <Modal {...props} title={`#${channel.name} — yerel ad`} actions={actions}>
+            <div className="vc-ticket-transfer">
+                <div className="vc-ticket-transfer-note">
+                    Bu ad yalnızca senin panelinde görünür; sunucuda kanal adı değişmez. Boş bırakıp kaydedersen yerel ad kaldırılır.
+                </div>
+                <TextInput
+                    placeholder="ör. iade-önemli"
+                    value={name}
+                    onChange={setName}
+                    autoFocus
+                    onKeyDown={(ev: any) => { if (ev.key === "Enter") save(); }}
+                />
+            </div>
+        </Modal>
+    );
+}
+
+function openLocalNameModal(channel: Channel) {
+    let key: string | undefined;
+    let done = false;
+    const close = (props?: any) => {
+        if (done) return;
+        done = true;
+        try { props?.onClose(); } catch { /* yoksay */ }
+        if (key) closeModal(key);
+    };
+    key = openModal(props => <ErrorBoundary><LocalNameModal props={props} channel={channel} close={() => close(props)} /></ErrorBoundary>);
 }
 
 interface StaffRow { id: string; name: string; avatar?: string; status: string; }
@@ -2347,6 +2487,27 @@ function openTicketMenu(e: any, channel: Channel) {
     ContextMenuApi.openContextMenu(e, () => (
         <Menu.Menu navId="vc-ticket-actions" onClose={ContextMenuApi.closeContextMenu} aria-label="Ticket işlemleri">
             {TicketActionItems(channel)}
+            <Menu.MenuSeparator />
+            <Menu.MenuItem
+                id="vc-ticket-localpin"
+                label={isLocalPinned(channel.id) ? "📌 Sabitlemeyi kaldır (yerel)" : "📌 Sabitle (sadece bende)"}
+                action={() => toggleLocalPin(channel.id)}
+            />
+            <Menu.MenuItem
+                id="vc-ticket-localname"
+                label={localNameOf(channel.id) ? "✎ Yerel adı değiştir…" : "✎ Yerel ad ver… (sadece bende)"}
+                action={() => openLocalNameModal(channel)}
+            />
+            {localNameOf(channel.id)
+                ? (
+                    <Menu.MenuItem
+                        id="vc-ticket-localname-clear"
+                        color="danger"
+                        label="Yerel adı kaldır"
+                        action={() => setLocalName(channel.id, "")}
+                    />
+                )
+                : null}
             <Menu.MenuSeparator />
             <Menu.MenuItem id="vc-ticket-open" label="Ticket'a git" action={() => NavigationRouter.transitionTo(`/channels/${channel.guild_id}/${channel.id}`)} />
         </Menu.Menu>

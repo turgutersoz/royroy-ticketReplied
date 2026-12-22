@@ -892,9 +892,24 @@ export const settings = definePluginSettings({
         type: OptionType.CUSTOM,
         default: "number",
     },
+    quickChannel: {
+        type: OptionType.STRING,
+        description: "Masada \"Toplu boşa düşür\"ün üstünde hızlı erişim butonu olacak kanal adı (boş = kapalı)",
+        default: "ex-talep",
+    },
     // Eski sürümden kalma; artık kullanılmıyor (başlangıçta temizlenir)
     repliedChannels: {
         type: OptionType.CUSTOM,
         default: {} as RepliedMap,
+    },
+    // Yerel (sadece bu cihazda / bu kullanıcıda görünen) ticket sabitleme — { channelId: true }
+    localPins: {
+        type: OptionType.CUSTOM,
+        default: {} as Record<string, true>,
+    },
+    // Yerel ticket adı (sadece bende görünür, sunucuda kanal adını değiştirmez) — { channelId: "ad" }
+    localNames: {
+        type: OptionType.CUSTOM,
+        default: {} as Record<string, string>,
     },
 });

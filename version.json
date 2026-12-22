@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.11",
-    "notes":  "Native kiriksa portable sart degil: PowerShell onarim komutu (repair.ps1) ile tek satirda kurulum",
+    "version":  "1.1.12",
+    "notes":  "Yerel sabitleme + yerel ad (sadece sende), Devral: yetkiliye tiklayinca ticketleri gor + tek tek devral + secili vurgu, masada hizli kanal butonu (quickChannel)",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
