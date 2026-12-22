@@ -23,6 +23,16 @@ Discord içinde:
 
 Güncelle düğmesi GitHub'daki dosyaları indirir, Vencord'u yeniden derler, açık Discord istemcilerini kapatıp tekrar açar. Bunun için o bilgisayarda Vencord kaynak klasörü ve Node.js gerekir.
 
+## Onarım
+
+`installPluginUpdate is not a function` veya güncelleme motoru yoksa portable şart değil. PowerShell'de:
+
+```powershell
+irm https://raw.githubusercontent.com/turgutersoz/royroy-ticketReplied/main/repair.ps1 | iex
+```
+
+Betik Vencord klasörünü bulur (Discord asar / yaygın portable yollar), plugin'i GitHub'dan çeker, derler ve Stable/Canary'ye gömer. Bitince Discord'u tamamen kapatıp aç.
+
 ## Yayın
 
 Geliştirme kopyası yerelde durur. Yeni sürümü GitHub'a göndermek için proje kökünde:

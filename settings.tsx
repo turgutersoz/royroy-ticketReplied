@@ -10,6 +10,7 @@ import { Button } from "@components/Button";
 import { Heading } from "@components/Heading";
 import { Margins } from "@components/margins";
 import { Paragraph } from "@components/Paragraph";
+import { copyWithToast } from "@utils/discord";
 import { OptionType, PluginNative } from "@utils/types";
 import {
     Alerts,
@@ -24,7 +25,7 @@ import {
     useStateFromStores,
 } from "@webpack/common";
 
-import { PLUGIN_VERSION } from "./version";
+import { PLUGIN_REPO, PLUGIN_VERSION } from "./version";
 import versionInfo from "./version.json";
 
 // ---- sürüm notları ve "YENİ" işareti
@@ -483,16 +484,45 @@ function StaffRolePickerSetting() {
 
 const UpdateNative = () => VencordNative.pluginHelpers.TicketReplied as PluginNative<typeof import("./native")>;
 
+const REPAIR_CMD = `irm https://raw.githubusercontent.com/${PLUGIN_REPO}/main/repair.ps1 | iex`;
+const NATIVE_BROKEN_MSG = "Güncelleme motoru bu kurulumda yok. Aşağıdan onarım komutunu kopyalayıp PowerShell'de çalıştır (portable şart değil).";
+
+function nativeReady() {
+    const n: any = UpdateNative();
+    return typeof n?.checkPluginUpdate === "function" && typeof n?.installPluginUpdate === "function";
+}
+
 function UpdatePanel() {
     const [busy, setBusy] = useState(false);
     const [newer, setNewer] = useState(false);
+    const [broken, setBroken] = useState(false);
     const [status, setStatus] = useState(`Kurulu sürüm: ${PLUGIN_VERSION}`);
     const [isNew, setIsNew] = useState(false);
     useEffect(() => { isRecentlyUpdated().then(setIsNew, () => { /* yut */ }); }, []);
 
+    const copyRepair = async () => {
+        await copyWithToast(REPAIR_CMD, "Onarım komutu kopyalandı");
+        setStatus("Komut kopyalandı. Win+X → Windows PowerShell → yapıştır → Enter. Bitince Discord'u tamamen kapatıp aç.");
+    };
+
+    const openRepairHelp = () => {
+        try {
+            VencordNative.native.openExternal(`https://github.com/${PLUGIN_REPO}#onarim`);
+        } catch {
+            VencordNative.native.openExternal(`https://github.com/${PLUGIN_REPO}`);
+        }
+    };
+
     const check = async () => {
         setBusy(true);
         try {
+            if (!nativeReady()) {
+                setBroken(true);
+                setNewer(false);
+                setStatus(NATIVE_BROKEN_MSG);
+                return;
+            }
+            setBroken(false);
             const info = await UpdateNative().checkPluginUpdate({ currentVersion: PLUGIN_VERSION });
             setNewer(!!info.newer);
             setStatus(info.newer
@@ -500,7 +530,10 @@ function UpdatePanel() {
                 : `Güncel: ${info.currentVersion}`);
         } catch (e: any) {
             setNewer(false);
-            setStatus("Kontrol başarısız: " + (e?.message ?? e));
+            const msg = String(e?.message ?? e);
+            const isNativeGap = /is not a function|undefined/i.test(msg);
+            setBroken(isNativeGap);
+            setStatus(isNativeGap ? NATIVE_BROKEN_MSG : "Kontrol başarısız: " + msg);
         } finally {
             setBusy(false);
         }
@@ -508,6 +541,11 @@ function UpdatePanel() {
 
     // force: sürüm aynı olsa da GitHub'daki sürümü yeniden indirip derle (onarım / güncelleyici testi)
     const install = (force = false) => {
+        if (!nativeReady()) {
+            setBroken(true);
+            setStatus(NATIVE_BROKEN_MSG);
+            return;
+        }
         Alerts.show({
             title: force ? "TicketReplied yeniden kur" : "TicketReplied güncelle",
             body: (force
@@ -534,7 +572,10 @@ function UpdatePanel() {
                     await UpdateNative().relaunchDiscord();
                 } catch (e: any) {
                     setBusy(false);
-                    setStatus("Güncelleme başarısız: " + (e?.message ?? e));
+                    const msg = String(e?.message ?? e);
+                    const isNativeGap = /is not a function|undefined/i.test(msg);
+                    setBroken(isNativeGap);
+                    setStatus(isNativeGap ? NATIVE_BROKEN_MSG : "Güncelleme başarısız: " + msg);
                 }
             }
         });
@@ -546,7 +587,7 @@ function UpdatePanel() {
         <div className="vc-ticket-replied-update">
             <Heading className={Margins.bottom8}>TicketReplied güncelleme</Heading>
             <Paragraph className={Margins.bottom8}>
-                Kaynak: github.com/turgutersoz/royroy-ticketReplied
+                Kaynak: github.com/{PLUGIN_REPO}
             </Paragraph>
             <Paragraph className={Margins.bottom8}>
                 {status}
@@ -561,13 +602,28 @@ function UpdatePanel() {
                 <Button size="small" variant="secondary" disabled={busy} onClick={() => { void check(); }}>
                     Güncellemeyi kontrol et
                 </Button>
-                <Button size="small" variant="primary" disabled={busy || !newer} onClick={() => install()}>
+                <Button size="small" variant="primary" disabled={busy || broken || !newer} onClick={() => install()}>
                     Güncelle
                 </Button>
-                <Button size="small" variant="secondary" disabled={busy} onClick={() => install(true)}>
+                <Button size="small" variant="secondary" disabled={busy || broken} onClick={() => install(true)}>
                     Yeniden kur
                 </Button>
+                {broken && (
+                    <>
+                        <Button size="small" variant="primary" disabled={busy} onClick={() => { void copyRepair(); }}>
+                            Onarım komutunu kopyala
+                        </Button>
+                        <Button size="small" variant="secondary" disabled={busy} onClick={openRepairHelp}>
+                            Yardım
+                        </Button>
+                    </>
+                )}
             </div>
+            {broken && (
+                <Paragraph className={Margins.top8} style={{ opacity: 0.85 }}>
+                    PowerShell'de çalıştırılacak komut: <code>{REPAIR_CMD}</code>
+                </Paragraph>
+            )}
         </div>
     );
 }

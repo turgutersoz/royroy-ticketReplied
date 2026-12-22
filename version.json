@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.10",
-    "notes":  "Boşa bırak / aktarma kanala mesaj göndermiyor",
+    "version":  "1.1.11",
+    "notes":  "Native kiriksa portable sart degil: PowerShell onarim komutu (repair.ps1) ile tek satirda kurulum",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
@@ -8,6 +8,7 @@
                   "styles.css",
                   "version.ts",
                   "version.json",
-                  "update-apply.ps1"
+                  "update-apply.ps1",
+                  "repair.ps1"
               ]
 }
