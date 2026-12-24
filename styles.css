@@ -686,6 +686,17 @@ html[data-vc-ticket-desk] [class*="sidebar_"] + [class*="page_"] {
     color: #fff;
     flex-shrink: 0;
 }
+/* "kapatmayın…" koruma rozeti: toplu/otomatik kapatmanın dokunmadığı ticket */
+.vc-ticket-noclose {
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 4px;
+    margin-right: 3px;
+    border-radius: 4px;
+    background: color-mix(in srgb, #3ba55d 22%, transparent);
+    border: 1px solid color-mix(in srgb, #3ba55d 55%, transparent);
+    flex-shrink: 0;
+}
 
 /* Kategori başlığı altındaki ticket sıralama çubuğu (numara / son cevaba göre) */
 [data-list-item-id^="channels___"]:has(> .vc-ticket-sort) {
@@ -898,9 +909,82 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
 }
 .vc-ticket-desk-claim-one:hover { filter: brightness(1.12); }
 
-/* hızlı erişim kanal butonu (ör. ex-talep) */
+/* hızlı erişim kanal butonları (çözüm merkezi, yetkili chat, ex-talep...) — 2x2 ızgara */
 .vc-ticket-desk-quickchan {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
     padding: 8px 8px 0;
+}
+.vc-ticket-desk-qc-cell { position: relative; min-width: 0; }
+.vc-ticket-desk-qc-cell .vc-ticket-desk-quickbtn { width: 100%; }
+.vc-ticket-desk-qc-del {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 16px;
+    height: 16px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 900;
+    color: #fff;
+    background: var(--vc-ticket-none-color, #ed4245);
+    cursor: pointer;
+}
+.vc-ticket-desk-qc-cell:hover .vc-ticket-desk-qc-del { display: flex; }
+.vc-ticket-desk-qc-add {
+    border: 1px dashed var(--background-modifier-accent, #3f4147);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--text-muted, #949ba4);
+    background: transparent;
+}
+.vc-ticket-desk-qc-add:hover {
+    color: #fff;
+    border-color: var(--brand-500, #5865f2);
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 15%, transparent);
+}
+/* kanal ekleme penceresi: yazdıkça öneri listesi */
+.vc-ticket-qc-suggest {
+    margin-top: 6px;
+    max-height: 190px;
+    overflow-y: auto;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    border-radius: 6px;
+    background: var(--background-secondary, #2b2d31);
+}
+.vc-ticket-qc-suggest-empty {
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+.vc-ticket-qc-sugg {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-normal, #dbdee1);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+.vc-ticket-qc-sugg:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, .06));
+}
+.vc-ticket-qc-sugg-hash {
+    color: var(--text-muted, #949ba4);
+    font-weight: 700;
 }
 .vc-ticket-desk-quickbtn {
     width: 100%;

@@ -721,6 +721,16 @@ export const settings = definePluginSettings({
         description: "Botun otomatik kapanış/sonlandırma mesajı sayılacak ifadeler (embed/kart metninden; virgülle ayır)",
         default: "sonlandırılacaktır, ticket yanıt bekleniyor, yeniden ticket oluşturabilirsiniz",
     },
+    noClosePhrases: {
+        type: OptionType.STRING,
+        description: "🛡️ KAPATMA KORUMASI: bu ifadelerden biri tickette (yetkili/müşteri mesajında) geçerse toplu/otomatik kapatma o tickete DOKUNMAZ. \"kapatmayın / kapamayın / kapatılmasın\" gibi kapatma-olumsuz çekimleri ZATEN otomatik yakalanır (yazım/devrik farkları dahil); buraya SADECE ek ifadeler yaz. Sabitler de korunur. Virgülle ayır.",
+        default: "açık kalsın, acik kalsin, dokunmayın, dokunmasın, silmeyin, beklesin, bekletin, do not close, dont close",
+    },
+    protectRenamed: {
+        type: OptionType.BOOLEAN,
+        description: "🛡️ ADI DEĞİŞTİRİLEN TİCKETLERİ KORU: adı varsayılandan (ör. ticket-30941) farklı olan — yani elle yeniden adlandırılmış — ticketleri önemli say; toplu/otomatik kapatma bunlara dokunmaz ve satırda 🛡️ gösterir.",
+        default: true,
+    },
     ticketAutoClose: {
         type: OptionType.BOOLEAN,
         description: "⚙️ OTOMATİK KAPATMA: senin /close ile kapattığın tickette otomatik Transcript al (onay beklenir, silme AYRI anahtarda)",
@@ -894,7 +904,7 @@ export const settings = definePluginSettings({
     },
     quickChannel: {
         type: OptionType.STRING,
-        description: "Masada \"Toplu boşa düşür\"ün üstünde hızlı erişim butonu olacak kanal adı (boş = kapalı)",
+        description: "Masadaki hızlı erişim kanalları (masadan \"+ Ekle\" ile de eklenir). Virgülle birden çok; istersen \"Etiket=kanal-adı\". Boş = kapalı.",
         default: "ex-talep",
     },
     // Eski sürümden kalma; artık kullanılmıyor (başlangıçta temizlenir)

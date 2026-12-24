@@ -123,6 +123,62 @@ function displayNameOf(channel: Channel) {
     return localNameOf(channel.id) || channel.name;
 }
 
+/** quickChannel: virgül/satır ile ayrılmış kanal listesi. Her öğe "Etiket=kanal-adı" ya da düz "kanal-adı". */
+function parseQuickChannels(raw: string | undefined) {
+    return (raw || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean).map(entry => {
+        const eq = entry.indexOf("=");
+        if (eq > 0) return { label: entry.slice(0, eq).trim(), name: entry.slice(eq + 1).trim().replace(/^#/, "") };
+        const name = entry.replace(/^#/, "");
+        return { label: "# " + name, name };
+    });
+}
+function gotoChannelByName(guildId: string, name: string) {
+    const want = name.toLowerCase();
+    const data: any = GuildChannelStore.getChannels(guildId);
+    for (const entry of data?.SELECTABLE ?? []) {
+        const c = entry?.channel as Channel | undefined;
+        if (c?.name?.toLowerCase() === want) { NavigationRouter.transitionTo(`/channels/${guildId}/${c.id}`); return; }
+    }
+    Alerts.show({ title: "Kanal bulunamadı", body: `"${name}" adında bir kanal bulunamadı.` });
+}
+type QuickCh = { label: string; name: string; };
+const getQuickList = (): QuickCh[] => parseQuickChannels(settings.store.quickChannel);
+function setQuickList(list: QuickCh[]) {
+    // quickChannel düz bir string; "Etiket=kanal" ya da düz "kanal" olarak serialize et (varsayılan etiket "# kanal" ise düz yaz)
+    settings.store.quickChannel = list
+        .map(q => (q.label && q.label !== "# " + q.name) ? `${q.label}=${q.name}` : q.name)
+        .join(", ");
+    bump();
+}
+function addQuickChannel(label: string, name: string) {
+    const n = name.trim().replace(/^#/, "");
+    if (!n) return;
+    const list = getQuickList();
+    list.push({ name: n, label: label.trim() || ("# " + n) });
+    setQuickList(list);
+}
+function removeQuickChannel(index: number) {
+    const list = getQuickList();
+    if (index < 0 || index >= list.length) return;
+    list.splice(index, 1);
+    setQuickList(list);
+}
+/** Sunucudaki yazılabilir kanalları (kategoriler hariç) adlarıyla listeler — öneri için. */
+function guildChannelList(guildId: string): Channel[] {
+    const data: any = GuildChannelStore.getChannels(guildId);
+    const out: Channel[] = [];
+    const seen = new Set<string>();
+    for (const key of Object.keys(data ?? {})) {
+        const arr = data[key];
+        if (!Array.isArray(arr)) continue;
+        for (const entry of arr) {
+            const c = entry?.channel as Channel | undefined;
+            if (c?.name && c.type !== 4 && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+        }
+    }
+    return out;
+}
+
 function isTicketChannel(channel: Channel | null | undefined): channel is Channel {
     if (!channel?.name || !isGuildEnabled(channel.guild_id)) return false;
     const prefix = (settings.store.prefix || "ticket-").toLowerCase();
@@ -215,6 +271,15 @@ function closingPhrases() {
 
 function botClosingPhrases() {
     return (settings.store.botClosingPhrases || "")
+        .split(/[\n,;]/)
+        .map(simplify)
+        .filter(Boolean);
+}
+
+// "kapatmayın / kapatılmasın" gibi, bir ticketin otomatik/toplu kapatmaya girmemesi için
+// yetkilinin yazdığı koruma ifadeleri. Biri bile geçiyorsa o ticket toplu kapatmada atlanır.
+function noClosePhrases() {
+    return (settings.store.noClosePhrases || "")
         .split(/[\n,;]/)
         .map(simplify)
         .filter(Boolean);
@@ -576,6 +641,7 @@ interface Result {
     closedBotTag?: boolean;   // ticket zaten (insan eliyle) kapanmış, SONRA bot bir mesaj attı: sadece "bot" etiketi; sayaç sıfırlanmaz, Devral'da gerçek-kapanmış sayılır
     claimed?: boolean;        // DC'den ayrılan/başka staff'ın ticketini sen "devral" ile kendine çektin
     claimedFrom?: string;     // devraldıysan kimden aldın (devralınan alt-sekmelerinde gruplama için)
+    noClose?: boolean;        // "kapatmayın/kapamayın…" koruma notu var: toplu/otomatik kapatma atlar, satırda rozet gösterilir
 }
 
 interface HandoffInfo {
@@ -622,12 +688,15 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
     const events: TicketEvent[] = [];
     const phrases = closingPhrases();
     const botPhrases = botClosingPhrases();
+    const noClosePh = noClosePhrases();
+    let noClose = isRenamedTicket(channel) || nameIsNoClose(channel.name); // koruma: ad değiştirilmiş / ad notu / (aşağıda) mesaj notu
     // Sabitlenmiş (kategorisiz/önemli) ticketlerde kapanış tespiti yapma: yanlışlıkla sabitlenen
     // özel mesajlar (bot ya da kullanıcı) "kapandı" sayılmasın.
     const pinned = isPinnedTicket(channel);
 
     for (const m of msgs) {
         if (!COUNTED_TYPES.has(m.type)) continue;          // sistem mesajları (pin, katılım vb.)
+        if (!noClose && !m.bot && (CLOSE_PROTECT_RE.test(m.text) || (noClosePh.length && noClosePh.some(p => m.text.includes(p))))) noClose = true;
         if (me && m.mentions?.includes(me)) { mentioned = true; mentionTs = m.ts; }  // biri seni kişisel etiketledi
         let uid = m.authorId;
         let name = m.authorName;
@@ -761,7 +830,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
     const owner: Result["owner"] = lastStaffKind === "me" ? "me" : lastStaffKind === "staff" ? "other" : undefined;
     // Etiket "aktif": seni etiketlediler ve o etiketten SONRA sen henüz cevap yazmadın. Cevap verince temizlenir.
     const mentionActive = mentioned && mentionTs > myLastTs;
-    const base = { last, history, answered, lastUser, owner, handoff, mentioned, mentionTs, mentionActive, claimed, claimedFrom, lastStaff: lastStaffName };
+    const base = { last, history, answered, lastUser, owner, handoff, mentioned, mentionTs, mentionActive, claimed, claimedFrom, lastStaff: lastStaffName, noClose };
 
     // Kapanış mesajı en son hareketse (müşteri sonradan yazmadıysa) ticket kapatılmaya hazır
     if (last?.closing && settings.store.showClosed !== false) {
@@ -984,6 +1053,7 @@ function TicketMarker({ channel }: { channel: Channel; }) {
         >
             {isPinnedTicket(channel) && <span className="vc-ticket-pin" title="Kategorisiz (sabit/önemli) ticket">📌</span>}
             {state === "closed" && (r.closedByBot || r.closedBotTag) && <span className="vc-ticket-botclose" title={r.closedBotTag ? "Ticket kapandıktan sonra bot bir mesaj attı (sayaç kapanışta kalır)" : "Kapanışı bot otomatik attı (yetkili eli değil)"}>bot</span>}
+            {r.noClose && <span className="vc-ticket-noclose" title="Korumalı: adı değiştirilmiş ya da 'kapatmayın' notu var — toplu/otomatik kapatma bu tickete dokunmaz">🛡️</span>}
             {time && <span className="vc-ticket-time">{time}</span>}
             {avatar
                 ? (
@@ -1848,6 +1918,7 @@ function DeskPanel() {
                                 <div className="vc-ticket-desk-line">
                                     <span className="vc-ticket-desk-name">{isPinnedTicket(channel) && "📌 "}#{channel.name}</span>
                                     {r.state === "closed" && (r.closedByBot || r.closedBotTag) && <span className="vc-ticket-botclose" title={r.closedBotTag ? "Ticket kapandıktan sonra bot bir mesaj attı (sayaç kapanışta kalır)" : "Kapanışı bot otomatik attı (yetkili eli değil)"}>bot</span>}
+                                    {r.noClose && <span className="vc-ticket-noclose" title="Korumalı: adı değiştirilmiş ya da 'kapatmayın' notu var — toplu/otomatik kapatma bu tickete dokunmaz">🛡️</span>}
                                     <span className="vc-ticket-desk-ago" title={open ? "Bekleme süresi" : "Son hareket"}>{ago(since, now)}</span>
                                 </div>
                                 <div className="vc-ticket-desk-preview">{lu?.name && <span className="vc-ticket-desk-who">{lu.name} · </span>}{previewText}</div>
@@ -1899,7 +1970,9 @@ function DeskVoice() {
                 className="vc-ticket-desk-voice-head"
                 role="button"
                 title="Ses odasına git"
-                onClick={() => NavigationRouter.transitionTo(`/channels/${gid ?? "@me"}/${channel.id}`)}
+                // onClick yerine onMouseDown: kutu konuşma/ses durumu değişince sık yeniden çiziliyor,
+                // onClick'in bas-bırak'ı aynı düğümde tamamlanamayıp yutulabiliyordu; onMouseDown basar basmaz gider.
+                onMouseDown={e => { if (e.button === 0) NavigationRouter.transitionTo(`/channels/${gid ?? "@me"}/${channel.id}`); }}
             >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
                     <path d="M12 3a1 1 0 0 0-1.7-.7L6.6 6H4a2 2 0 0 0-2 2v8c0 1.1.9 2 2 2h2.6l3.7 3.7A1 1 0 0 0 12 21Zm4.5 3.2a1 1 0 0 1 1.4 0 8.5 8.5 0 0 1 0 11.6 1 1 0 1 1-1.4-1.4 6.5 6.5 0 0 0 0-8.8 1 1 0 0 1 0-1.4Z" />
@@ -2097,23 +2170,22 @@ function DeskMine() {
                     ↓ {pills.below} yeni müşteri mesajı
                 </div>
             )}
-            {/* hızlı erişim: sık lazım olan kanala (ör. ex-talep) masadan çıkmadan git */}
-            {settings.store.quickChannel?.trim() && guildId && (
+            {/* hızlı erişim: masadan çıkmadan sık kanallara git; kullanıcı istediğini ekler (2x2 ızgara) */}
+            {guildId && (
                 <div className="vc-ticket-desk-quickchan">
-                    <button type="button" className="vc-ticket-desk-quickbtn"
-                        title={`#${settings.store.quickChannel.trim().replace(/^#/, "")} kanalına git`}
-                        onClick={() => {
-                            const want = settings.store.quickChannel.trim().replace(/^#/, "").toLowerCase();
-                            const data: any = GuildChannelStore.getChannels(guildId);
-                            let target: Channel | undefined;
-                            for (const entry of data?.SELECTABLE ?? []) {
-                                const c = entry?.channel as Channel | undefined;
-                                if (c?.name?.toLowerCase() === want) { target = c; break; }
-                            }
-                            if (target) NavigationRouter.transitionTo(`/channels/${guildId}/${target.id}`);
-                            else Alerts.show({ title: "Kanal bulunamadı", body: `"${settings.store.quickChannel}" adında bir kanal bulunamadı.` });
-                        }}>
-                        # {settings.store.quickChannel.trim().replace(/^#/, "")}
+                    {getQuickList().map((q, i) => (
+                        <div key={q.label + "=" + q.name + i} className="vc-ticket-desk-qc-cell">
+                            <button type="button" className="vc-ticket-desk-quickbtn"
+                                title={`#${q.name} kanalına git`}
+                                onClick={() => gotoChannelByName(guildId, q.name)}>
+                                {q.label}
+                            </button>
+                            <button type="button" className="vc-ticket-desk-qc-del" title="Bu kanalı kaldır"
+                                onClick={e => { e.stopPropagation(); removeQuickChannel(i); }}>×</button>
+                        </div>
+                    ))}
+                    <button type="button" className="vc-ticket-desk-qc-add" title="Hızlı erişim kanalı ekle" onClick={() => openAddQuickChannelModal(guildId)}>
+                        + Ekle
                     </button>
                 </div>
             )}
@@ -2202,6 +2274,7 @@ function DeskMine() {
                         {r.claimed && <span className="vc-ticket-claimed" title="Devraldın — başka yetkiliden kendine çektin">🤝</span>}
                         {r.claimed && r.claimedFrom && mineTab === "claimed" && claimFrom === "all" && <span className="vc-ticket-claimed-from" title={`${r.claimedFrom} adlı yetkiliden devraldın`}>{r.claimedFrom}</span>}
                         {r.state === "closed" && (r.closedByBot || r.closedBotTag) && <span className="vc-ticket-botclose" title={r.closedBotTag ? "Ticket kapandıktan sonra bot bir mesaj attı (sayaç kapanışta kalır)" : "Kapanışı bot otomatik attı (yetkili eli değil)"}>bot</span>}
+                        {r.noClose && <span className="vc-ticket-noclose" title="Korumalı: adı değiştirilmiş ya da 'kapatmayın' notu var — toplu/otomatik kapatma bu tickete dokunmaz">🛡️</span>}
                         {r.mentionActive && <span className="vc-ticket-desk-mine-ping" title="Etiketlendin — cevap verince gider">🔔</span>}
                         {mentions > 0 && <span className="vc-ticket-desk-mine-badge">{mentions}</span>}
                         {last && <span className="vc-ticket-time">{ago(last.ts, now)}</span>}
@@ -2348,6 +2421,53 @@ function openLocalNameModal(channel: Channel) {
         if (key) closeModal(key);
     };
     key = openModal(props => <ErrorBoundary><LocalNameModal props={props} channel={channel} close={() => close(props)} /></ErrorBoundary>);
+}
+
+function AddQuickChannelModal({ props, close, guildId }: { props: any; close(): void; guildId: string; }) {
+    const [name, setName] = useState("");
+    const [label, setLabel] = useState("");
+    const q = name.trim().toLowerCase().replace(/^#/, "");
+    const matches = q ? guildChannelList(guildId).filter(c => c.name.toLowerCase().includes(q)).slice(0, 8) : [];
+    const add = (chName: string) => { const n = chName.trim(); if (n) { addQuickChannel(label, n); close(); } };
+    const actions: any[] = [
+        { text: "Vazgeç", variant: "secondary", onClick: () => close() },
+        { text: "Ekle", variant: "primary", onClick: () => add(name) },
+    ];
+    return (
+        <Modal {...props} title="Hızlı erişim kanalı ekle" actions={actions}>
+            <div className="vc-ticket-transfer">
+                <div className="vc-ticket-transfer-note">
+                    Kanal adını yazmaya başla, aşağıda eşleşen kanallar listelenir — birine tıklayınca eklenir. Özel etiket istiyorsan önce "Etiket"i yaz.
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, margin: "6px 0 2px" }}>Etiket (isteğe bağlı)</div>
+                <TextInput placeholder="ör. Çözüm Merkezi (boşsa # kanal-adı görünür)" value={label} onChange={setLabel} />
+                <div style={{ fontSize: 12, fontWeight: 700, margin: "8px 0 2px" }}>Kanal adı</div>
+                <TextInput placeholder="ör. çöz…" value={name} onChange={setName} autoFocus onKeyDown={(ev: any) => { if (ev.key === "Enter") add(matches.length === 1 ? matches[0].name : name); }} />
+                {q && (
+                    <div className="vc-ticket-qc-suggest">
+                        {matches.length === 0 && <div className="vc-ticket-qc-suggest-empty">Eşleşen kanal yok</div>}
+                        {matches.map(c => (
+                            <button key={c.id} type="button" className="vc-ticket-qc-sugg" onClick={() => add(c.name)}>
+                                <span className="vc-ticket-qc-sugg-hash">#</span>{c.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </Modal>
+    );
+}
+
+function openAddQuickChannelModal(guildId: string) {
+    let key: string | undefined;
+    let done = false;
+    const close = (props?: any) => {
+        if (done) return;
+        done = true;
+        try { props?.onClose(); } catch { /* yoksay */ }
+        if (key) closeModal(key);
+    };
+    key = openModal(props => <ErrorBoundary><AddQuickChannelModal props={props} close={() => close(props)} guildId={guildId} /></ErrorBoundary>);
 }
 
 interface StaffRow { id: string; name: string; avatar?: string; status: string; }
@@ -3291,13 +3411,56 @@ function isCloseCandidate(r: Result) {
     return settings.store.ttCloseScope === "all" || !!r.closedByBot;
 }
 
+// Gömülü akıllı kalıp: "kapat/kapa/kapan" gövdesi + olumsuz EMİR/İSTEK çekimi (yın/yınız/yalım/sın/sınlar).
+//   Yakalar: kapatmayın, kapatmayınız, kapatmayalım, kapatmasın, kapamayın, kapamasın, kapanmasın, kapatılmasın...
+//   Yakalamaz (bilerek): kapatmama, kapatmamanız, kapatmak, kapatmayı, kapatma(bare), kapatıldı, kapatacağım,
+//   kapatıyorum, kapatmalı — bunlar "bu ticket'ı kapatmayın" emri DEĞİL, kapatma/konu hakkında laf.
+//   (ör. "TPM'yi kapatmama gerek yok" ya da "kapatmamanız durumunda" artık kalkan DÜŞÜRMEZ.)
+const CLOSE_PROTECT_RE = /kapa(t|n)?(ı|i)?l?ma(y[ıi]n|yal[ıi]m|s[ıi]n)/;
+
+/** Kanal ADINA "…-kapatılmasın / -kapatmayin" gibi bir koruma notu yazılmış mı? (ad elle değiştirilince) */
+function nameIsNoClose(name: string | undefined): boolean {
+    const t = simplify((name || "").replace(/[-_]+/g, " ")); // tireleri boşluk yap: "ticket-27436-kapatilmasin" → "... kapatilmasin"
+    if (CLOSE_PROTECT_RE.test(t)) return true;
+    const ph = noClosePhrases();
+    return ph.length ? ph.some(p => t.includes(p)) : false;
+}
+
+/** Ticket adı varsayılandan (ör. "ticket-30941") farklı mı — yani elle YENİDEN ADLANDIRILMIŞ mı?
+ *  Varsayılan ad = ön ek + SADECE rakam. Rakamlardan sonra ek metin varsa önemli sayılıp korunur. */
+function isRenamedTicket(channel: Channel): boolean {
+    if (settings.store.protectRenamed === false) return false;
+    const prefix = (settings.store.prefix || "ticket-").toLowerCase();
+    const name = (channel.name || "").toLowerCase();
+    if (!name.startsWith(prefix)) return false;
+    return !/^\d+$/.test(name.slice(prefix.length)); // ön ekten sonrası sadece rakam değilse → ad değiştirilmiş
+}
+
+/** Ticketin (bot olmayan) mesajlarında "kapatmayın/kapamayın/kapatılmasın" gibi bir koruma notu var mı? */
+function hasNoCloseNote(channelId: string): boolean {
+    const phrases = noClosePhrases();
+    const msgs = getMessages(channelId);
+    if (!msgs) return false;
+    for (const m of msgs) {
+        if (m.bot) continue; // koruma notu yetkili/müşteri yazısıdır, bot metni değil
+        if (CLOSE_PROTECT_RE.test(m.text)) return true;
+        if (phrases.length && phrases.some(p => m.text.includes(p))) return true;
+    }
+    return false;
+}
+
+/** Ticket toplu/otomatik kapatmaya girmesin mi? (sabit, yerel sabit, ad notu ya da mesaj notu) */
+function isCloseProtected(ch: Channel): boolean {
+    return isPinnedTicket(ch) || isLocalPinned(ch.id) || isRenamedTicket(ch) || nameIsNoClose(ch.name) || hasNoCloseNote(ch.id);
+}
+
 function closeCandidates(guildId: string): Channel[] {
     const out: Channel[] = [];
     try {
         const data: any = GuildChannelStore.getChannels(guildId);
         for (const entry of data?.SELECTABLE ?? []) {
             const ch = entry?.channel as Channel | undefined;
-            if (!isTicketChannel(ch) || isPinnedTicket(ch)) continue;
+            if (!isTicketChannel(ch) || isCloseProtected(ch!)) continue;
             if (isCloseCandidate(computeState(ch))) out.push(ch);
         }
     } catch { /* yut */ }
@@ -3328,7 +3491,8 @@ async function ttBatchGo(guildId: string, kind: TtBatch["kind"], chans: Channel[
         let r: TtResult;
         if (kind === "close") {
             const live = ChannelStore.getChannel(c.id);
-            if (live && !isCloseCandidate(computeState(live))) { ttNote(c.name, "durum değişti (müşteri yazmış olabilir)"); r = "skipped"; }
+            if (live && isCloseProtected(live)) { ttNote(c.name, "korumalı (sabit ya da \"kapatmayın\" notu) — atlandı"); r = "skipped"; }
+            else if (live && !isCloseCandidate(computeState(live))) { ttNote(c.name, "durum değişti (müşteri yazmış olabilir)"); r = "skipped"; }
             else r = await ttCloseOne(c.id, guildId);
         } else {
             r = await ttCleanupOne(c.id, guildId);
