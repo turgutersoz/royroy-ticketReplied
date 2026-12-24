@@ -3405,10 +3405,13 @@ async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult>
     }
 }
 
-/** Kapatılmaya aday: gri (closed) durumdaki ticket. Varsayılan: yalnız botun "yanıt bekleniyor" uyarısı. */
+/** Kapatılmaya aday: gri (closed) durumdaki ticket.
+ *  "bot" kapsamı = botun "yanıt bekleniyor/sonlandırılacak" uyarısı olanlar; bu uyarı hem saf bot
+ *  kapanışında (closedByBot) hem de öncesinde yetkili de kapanış yazmışsa (closedBotTag) bulunur —
+ *  ikisinde de botun kapanış mesajı atılmıştır, bu yüzden ikisi de "bot" kapsamına girer. */
 function isCloseCandidate(r: Result) {
     if (r.state !== "closed") return false;
-    return settings.store.ttCloseScope === "all" || !!r.closedByBot;
+    return settings.store.ttCloseScope === "all" || !!r.closedByBot || !!r.closedBotTag;
 }
 
 // Gömülü akıllı kalıp: "kapat/kapa/kapan" gövdesi + olumsuz EMİR/İSTEK çekimi (yın/yınız/yalım/sın/sınlar).

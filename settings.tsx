@@ -775,8 +775,8 @@ export const settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "🔒 Kapat düğmesi hangi ticketleri kapatsın",
         options: [
-            { label: "Yalnız botun \"yanıt bekleniyor\" uyarısı atılanlar", value: "bot", default: true },
-            { label: "Kapanış mesajı atılmış tüm gri ticketler (bot + yetkili)", value: "all" },
+            { label: "Yalnız botun \"yanıt bekleniyor\" uyarısı atılanlar", value: "bot" },
+            { label: "Kapanış mesajı atılmış tüm gri ticketler (bot + yetkili)", value: "all", default: true },
         ],
     },
     ttBackupBeforeDelete: {

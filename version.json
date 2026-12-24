@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.14",
-    "notes":  "Sol hizli kanallar artik 2x2 ve coklu: + Ekle ile elle kanal ekle (yazarken kanal adi onerisi gelir), x ile sil. Ses-basligi tiklamasi duzeltildi. KAPATMA KORUMASI: icinde 'kapatmayin / kapatilmasin' (devrik yazimlar dahil) gecen, adi varsayilandan degistirilmis ya da sabitlenen ticketlere toplu/otomatik kapatma DOKUNMAZ; bu ticketlerde kalkan rozeti gorunur. Yeni ayar: 'Adi degistirilen ticketleri koru'.",
+    "version":  "1.1.15",
+    "notes":  "KAPAT DUZELTMESI: 'Kapat' butonu artik botun 'yanit bekleniyor / sonlandirilacak' uyarisi atilmis (BOT rozetli) gri ticketleri de sayiyor; kapsam ayari ne olursa olsun bu ticketler kapatma adayi. Kapanis mesaji atilmis gri ticketler (bot + yetkili) varsayilan kapsam oldu. Onceki: sol hizli kanallar 2x2 ve coklu, ses-basligi tiklamasi, kapatma korumasi + kalkan rozeti.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
