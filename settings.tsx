@@ -771,14 +771,6 @@ export const settings = definePluginSettings({
         description: "Kapat düğmesinin yazıları, virgülle (karşılama mesajı ve \"emin misin?\" onayı). Close ve Kapat her zaman tanınır.",
         default: "Close, Kapat",
     },
-    ttCloseScope: {
-        type: OptionType.SELECT,
-        description: "🔒 Kapat düğmesi hangi ticketleri kapatsın",
-        options: [
-            { label: "Yalnız botun \"yanıt bekleniyor\" uyarısı atılanlar", value: "bot" },
-            { label: "Kapanış mesajı atılmış tüm gri ticketler (bot + yetkili)", value: "all", default: true },
-        ],
-    },
     ttBackupBeforeDelete: {
         type: OptionType.BOOLEAN,
         description: "💾 SİLMEDEN ÖNCE YEDEKLE: Ticket Tool transcript dosyasını diske indir; yedek alınamazsa ticket SİLİNMEZ (ne olur ne olmaz)",

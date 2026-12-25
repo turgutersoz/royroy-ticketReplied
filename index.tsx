@@ -1826,9 +1826,7 @@ function DeskPanel() {
                                     type="button"
                                     className="vc-ticket-desk-cleanup-btn vc-ticket-desk-cleanup-btn--close"
                                     disabled={!c}
-                                    title={settings.store.ttCloseScope === "all"
-                                        ? "Kapanış mesajı atılmış (gri) ticketleri sırayla Close düğmesiyle kapatır."
-                                        : "Botun \"Ticket Yanıt Bekleniyor\" uyarısından sonra müşterinin yazmadığı ticketleri sırayla Close düğmesiyle kapatır."}
+                                    title="Kapanış mesajı atılmış (gri) ticketleri sırayla Close düğmesiyle kapatır — bot otomatik kapatmış ya da yetkili elle kapatmış, hepsi."
                                     onClick={() => ttRunCloseBatch(guildId)}
                                 >
                                     🔒 Kapat{c ? ` (${c})` : ""}
@@ -3405,13 +3403,11 @@ async function ttCloseOne(channelId: string, guildId: string): Promise<TtResult>
     }
 }
 
-/** Kapatılmaya aday: gri (closed) durumdaki ticket.
- *  "bot" kapsamı = botun "yanıt bekleniyor/sonlandırılacak" uyarısı olanlar; bu uyarı hem saf bot
- *  kapanışında (closedByBot) hem de öncesinde yetkili de kapanış yazmışsa (closedBotTag) bulunur —
- *  ikisinde de botun kapanış mesajı atılmıştır, bu yüzden ikisi de "bot" kapsamına girer. */
+/** Kapatılmaya aday: kapanış mesajı atılmış (gri/closed) her ticket — ister bot otomatik kapatmış
+ *  (closedByBot/closedBotTag), ister yetkili eliyle "sonlandırıyorum" yazmış olsun. Korumalı
+ *  ticketler (sabit, ad notu, "kapatmayın" vb.) closeCandidates içinde zaten elenir. */
 function isCloseCandidate(r: Result) {
-    if (r.state !== "closed") return false;
-    return settings.store.ttCloseScope === "all" || !!r.closedByBot || !!r.closedBotTag;
+    return r.state === "closed";
 }
 
 // Gömülü akıllı kalıp: "kapat/kapa/kapan" gövdesi + olumsuz EMİR/İSTEK çekimi (yın/yınız/yalım/sın/sınlar).
@@ -3539,15 +3535,14 @@ function ttRunBatch(guildId: string) {
 function ttRunCloseBatch(guildId: string) {
     if (ttBatch.running) return;
     const chans = closeCandidates(guildId);
-    const all = settings.store.ttCloseScope === "all";
     if (!chans.length) {
-        Alerts.show({ title: "Kapatılacak ticket yok 👍", body: all ? "Kapanış mesajı atılmış (gri) ticket yok." : "Botun \"yanıt bekleniyor\" uyarısı atıp müşterinin sonra yazmadığı ticket yok." });
+        Alerts.show({ title: "Kapatılacak ticket yok 👍", body: "Kapanış mesajı atılmış (gri) ticket yok." });
         return;
     }
     const list = chans.slice(0, 20).map(c => "#" + c.name).join(", ") + (chans.length > 20 ? " …" : "");
     Alerts.show({
         title: "🔒 Ticketleri kapat",
-        body: chans.length + " ticket kapatılacak (" + (all ? "kapanış mesajı atılmış tüm gri ticketler" : "bot \"yanıt bekleniyor\" uyarısı sonrası müşteri yazmamış") + "):\n" + list + "\n\n" +
+        body: chans.length + " ticket kapatılacak (kapanış mesajı atılmış tüm gri ticketler):\n" + list + "\n\n" +
             "Her biri sırayla Close düğmesiyle kapatılır; o arada müşteri yazmışsa atlanır. " +
             "Kanallar \"" + ttClosedPrefix() + "-\" olur; silmek için sonra \"Closed'leri temizle\"yi kullan.\n\n" +
             "Başlatılsın mı?",

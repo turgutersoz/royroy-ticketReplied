@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.15",
-    "notes":  "KAPAT DUZELTMESI: 'Kapat' butonu artik botun 'yanit bekleniyor / sonlandirilacak' uyarisi atilmis (BOT rozetli) gri ticketleri de sayiyor; kapsam ayari ne olursa olsun bu ticketler kapatma adayi. Kapanis mesaji atilmis gri ticketler (bot + yetkili) varsayilan kapsam oldu. Onceki: sol hizli kanallar 2x2 ve coklu, ses-basligi tiklamasi, kapatma korumasi + kalkan rozeti.",
+    "version":  "1.1.16",
+    "notes":  "KAPAT SADELESTIRILDI: 'Kapat' butonu artik kapanis mesaji atilmis TUM gri ticketleri sayar (bot otomatik kapatmis ya da yetkili elle 'sonlandiriyorum' yazmis, hepsi). Kafa karistiran 'yalniz bot uyarisi atilanlar' kapsam secenegi kaldirildi; korumali (sabit / adi degistirilmis / 'kapatmayin' notlu) ticketler yine dokunulmaz. Onceki: BOT rozetli ticketleri de sayma, sol hizli kanallar 2x2, kapatma korumasi + kalkan.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
