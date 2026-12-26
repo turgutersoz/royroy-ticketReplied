@@ -1,14 +1,14 @@
 {
-    "version":  "1.1.16",
-    "notes":  "KAPAT SADELESTIRILDI: 'Kapat' butonu artik kapanis mesaji atilmis TUM gri ticketleri sayar (bot otomatik kapatmis ya da yetkili elle 'sonlandiriyorum' yazmis, hepsi). Kafa karistiran 'yalniz bot uyarisi atilanlar' kapsam secenegi kaldirildi; korumali (sabit / adi degistirilmis / 'kapatmayin' notlu) ticketler yine dokunulmaz. Onceki: BOT rozetli ticketleri de sayma, sol hizli kanallar 2x2, kapatma korumasi + kalkan.",
-    "files":  [
-                  "index.tsx",
-                  "settings.tsx",
-                  "native.ts",
-                  "styles.css",
-                  "version.ts",
-                  "version.json",
-                  "update-apply.ps1",
-                  "repair.ps1"
-              ]
+    "version": "1.1.17",
+    "notes": "Masa > Tüm ticketler sekmesine renk filtresi eklendi: renkli düğmelere tıklayıp bir ya da birkaç rengi süzebilirsin. Discord açılınca kullanıcı adın ekranda animasyonla görünür (ayarlardan kapatılabilir). Eklenti artık yalnızca tek sunucuda (797770441754017802) çalışır; diğer sunucularda devre dışıdır ve sunucu seçimi ayarı kaldırıldı.",
+    "files": [
+        "index.tsx",
+        "settings.tsx",
+        "native.ts",
+        "styles.css",
+        "version.ts",
+        "version.json",
+        "update-apply.ps1",
+        "repair.ps1"
+    ]
 }

@@ -41,7 +41,7 @@ import {
     useStateFromStores,
 } from "@webpack/common";
 
-import { applyTicketTheme, LAST_VERSION_KEY, PLUGIN_NOTES, settings, UPDATED_AT_KEY } from "./settings";
+import { applyTicketTheme, LAST_VERSION_KEY, ONLY_GUILD_ID, PLUGIN_NOTES, settings, UPDATED_AT_KEY } from "./settings";
 import managedStyle from "./styles.css?managed";
 import { PLUGIN_VERSION } from "./version";
 
@@ -83,7 +83,7 @@ function useRevision() {
 // ---------------------------------------------------------------- helpers
 
 function isGuildEnabled(guildId: string | null | undefined) {
-    return !!guildId && !!settings.store.enabledGuilds?.[guildId];
+    return guildId === ONLY_GUILD_ID;
 }
 
 /**
@@ -971,7 +971,7 @@ function TicketMarker({ channel }: { channel: Channel; }) {
     const rev = useRevision();
     const selected = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId() === channel.id);
     const s = settings.use([
-        "prefix", "requireNumber", "enabledGuilds", "staffRoles", "usePermissionStaff",
+        "prefix", "requireNumber", "staffRoles", "usePermissionStaff",
         "showIcon", "showNone", "effectStyle", "showAvatar", "showTime", "showCard", "waitWarnMinutes",
         "highlightColor", "attentionColor", "noneColor", "staffColor", "buttonColor", "buttonStaffColor", "showButton",
         "closedColor", "showClosed", "closingPhrases", "botClosingPhrases", "attentionOtherColor",
@@ -982,7 +982,7 @@ function TicketMarker({ channel }: { channel: Channel; }) {
     const json = useStateFromStores(
         [MessageStore, GuildMemberStore, GuildRoleStore, UserStore],
         () => isTicketChannel(channel) ? JSON.stringify(computeState(channel)) : "",
-        [rev, channel.id, channel.name, s.prefix, s.requireNumber, s.enabledGuilds, s.staffRoles, s.usePermissionStaff, s.showButton, s.showClosed, s.closingPhrases, s.botClosingPhrases]
+        [rev, channel.id, channel.name, s.prefix, s.requireNumber, s.staffRoles, s.usePermissionStaff, s.showButton, s.showClosed, s.closingPhrases, s.botClosingPhrases]
     );
     const r: Result | null = json ? JSON.parse(json) : null;
     const state = r?.state;
@@ -1745,13 +1745,14 @@ function DeskClaim({ guildId }: { guildId: string; }) {
 
 function DeskPanel() {
     const rev = useRevision();
-    const s = settings.use(["deskMode", "enabledGuilds", "waitWarnMinutes", "deskPanelWidth", "deskHidePinned"]);
+    const s = settings.use(["deskMode", "waitWarnMinutes", "deskPanelWidth", "deskHidePinned"]);
     const guildId = useStateFromStores([SelectedGuildStore], () => SelectedGuildStore.getGuildId());
     const selected = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId());
     const [top, setTop] = useState(0);
     const [query, setQuery] = useState("");
     const [tab, setTab] = useState<"open" | "all" | "claim">("open");
     const [hours, setHours] = useState<"all" | "0-1" | "1-3" | "3-5" | "5-10">("all");
+    const [colors, setColors] = useState<string[]>([]); // "Tüm ticketler" renk filtresi (countKey); boş = hepsi
 
     // Panel, kanal listesinin üst hizasından başlasın (Discord'un üst çubuğu altında)
     useEffect(() => {
@@ -1772,18 +1773,23 @@ function DeskPanel() {
     const open = tab === "open";
     const claim = tab === "claim";
     const { items, loading } = claim ? { items: [] as DeskItem[], loading: 0 } : open ? collectUnanswered(guildId) : collectAll(guildId);
-    const shown = open ? items : items.slice(0, 200); // "tüm" sekmesi: en yeni 200 (ağır yükte DOM şişmesin)
     const now = Date.now();
     const limit = Math.max(1, Number(s.waitWarnMinutes) || 30) * 60000;
     // Saat aralığı filtresi: son mesajın kaç saat önce olduğuna göre
     const HOUR_RANGES: Record<string, [number, number]> = { "0-1": [0, 1], "1-3": [1, 3], "3-5": [3, 5], "5-10": [5, 10] };
-    const visibleItems = hours === "all" ? shown : shown.filter(i => {
+    const inHours = hours === "all" ? items : items.filter(i => {
         const t = i.r.last?.ts;
         if (!t) return false;
         const h = (now - t) / 3600000;
         const [lo, hi] = HOUR_RANGES[hours];
         return h >= lo && h < hi;
     });
+    // Renk düğmelerindeki sayılar seçili saat aralığına göredir
+    const colorCounts: Record<string, number> = {};
+    if (tab === "all") for (const i of inHours) { const k = countKey(i.r); colorCounts[k] = (colorCounts[k] ?? 0) + 1; }
+    const byColor = tab === "all" && colors.length ? inHours.filter(i => colors.includes(countKey(i.r))) : inHours;
+    // "tüm" sekmesi: süzdükten SONRA en yeni 200 (ağır yükte DOM şişmesin, eski ticketler de süzülünce bulunsun)
+    const visibleItems = open ? byColor : byColor.slice(0, 200);
 
     return (
         <div className="vc-ticket-desk-panel" style={{ top }}>
@@ -1863,6 +1869,30 @@ function DeskPanel() {
                     ))}
                 </div>
             )}
+            {tab === "all" && (
+                <div className="vc-ticket-desk-colors">
+                    {COUNTER_ORDER.filter(o => colorCounts[o.key] || colors.includes(o.key)).map(o => {
+                        const on = colors.includes(o.key);
+                        return (
+                            <button
+                                key={o.key}
+                                type="button"
+                                className="vc-ticket-counter-pill vc-ticket-desk-color"
+                                data-k={o.key}
+                                data-dim={colors.length && !on ? "1" : "0"}
+                                aria-pressed={on}
+                                title={`${colorCounts[o.key] ?? 0} ${o.label} — ${on ? "filtreden çıkar" : "yalnız bunları göster (birden fazla seçilebilir)"}`}
+                                onClick={() => setColors(c => c.includes(o.key) ? c.filter(k => k !== o.key) : [...c, o.key])}
+                            >
+                                {on ? "✓ " : ""}{colorCounts[o.key] ?? 0}
+                            </button>
+                        );
+                    })}
+                    {colors.length > 0 && (
+                        <button type="button" className="vc-ticket-desk-color-clear" onClick={() => setColors([])}>Tüm renkler</button>
+                    )}
+                </div>
+            )}
             {open && !query.trim() && items.length > 0 && (
                 <div className="vc-ticket-desk-stats">
                     {(() => {
@@ -1882,11 +1912,11 @@ function DeskPanel() {
                 </div>
             )}
             {!claim && (!open || !query.trim()) && <div className="vc-ticket-desk-sub">
-                {open ? "En uzun bekleyen en üstte" : "En yeni ticket en üstte"}{loading ? ` · ${loading} ticket yükleniyor…` : ""}
+                {open ? "En uzun bekleyen en üstte" : "En yeni ticket en üstte"}{byColor.length > visibleItems.length ? ` · ${byColor.length} ticketin ilk ${visibleItems.length} tanesi` : ""}{loading ? ` · ${loading} ticket yükleniyor…` : ""}
             </div>}
             {!claim && (!open || !query.trim()) && <div className="vc-ticket-desk-list">
                 {visibleItems.length === 0 && (
-                    <div className="vc-ticket-desk-empty">{loading ? "Ticketler yükleniyor…" : (hours !== "all" && shown.length > 0) ? "Bu saat aralığında ticket yok" : open ? "Cevapsız ticket yok 🎉" : "Ticket yok"}</div>
+                    <div className="vc-ticket-desk-empty">{loading ? "Ticketler yükleniyor…" : (tab === "all" && colors.length > 0) ? "Seçili renkte ticket yok" : (hours !== "all" && items.length > 0) ? "Bu saat aralığında ticket yok" : open ? "Cevapsız ticket yok 🎉" : "Ticket yok"}</div>
                 )}
                 {visibleItems.map(({ channel, r, since, tagged }) => {
                     const lu = r.lastUser ?? r.last;
@@ -3552,6 +3582,60 @@ function ttRunCloseBatch(guildId: string) {
     });
 }
 
+// ---------------------------------------------------------------- açılış animasyonu
+
+const SPLASH_MS = 3800; // styles.css içindeki vc-ticket-splash süresiyle aynı olmalı
+let splashDone = false; // Discord açılışı başına bir kez
+let splashTimer: ReturnType<typeof setTimeout> | null = null;
+let splashEl: HTMLElement | null = null;
+
+function showSplash(name: string) {
+    const root = document.createElement("div");
+    root.className = "vc-ticket-splash";
+    root.setAttribute("aria-hidden", "true");
+    const hello = document.createElement("div");
+    hello.className = "vc-ticket-splash-hello";
+    hello.textContent = "Hoş geldin";
+    const title = document.createElement("div");
+    title.className = "vc-ticket-splash-name";
+    const chars = Array.from(name);
+    // Uzun adlar da tek satıra sığsın
+    title.style.setProperty("--len", String(Math.max(8, chars.length)));
+    chars.forEach((c, i) => {
+        const span = document.createElement("span");
+        span.textContent = c;
+        // Harflerin toplam gecikmesi ad ne kadar uzun olursa olsun 0,8 sn'yi geçmez
+        span.style.animationDelay = `${Math.round(250 + i * Math.min(70, 800 / chars.length))}ms`;
+        title.appendChild(span);
+    });
+    const line = document.createElement("div");
+    line.className = "vc-ticket-splash-line";
+    root.append(hello, title, line);
+    document.body.appendChild(root);
+    splashEl = root;
+    splashTimer = setTimeout(removeSplash, SPLASH_MS);
+}
+
+function removeSplash() {
+    if (splashTimer) clearTimeout(splashTimer);
+    splashTimer = null;
+    splashEl?.remove();
+    splashEl = null;
+}
+
+/** Hesap ve sunucu yüklenince, pencere görünürken bir kez gösterir (sunucuda olmayan hesapta hiç göstermez). */
+function waitForSplash() {
+    if (splashDone) return;
+    splashTimer = setTimeout(() => {
+        splashTimer = null;
+        if (settings.store.welcomeSplash === false) return;
+        const name = UserStore.getCurrentUser()?.username;
+        if (!name || document.hidden || !GuildStore.getGuild(ONLY_GUILD_ID)) return waitForSplash();
+        splashDone = true;
+        showSplash(name);
+    }, 1000);
+}
+
 const BASE_DESCRIPTION = "Ticket kanallarını renklendirir: cevapsız (kırmızı), senin cevabın (yeşil), başka staff (mavi), müşteri bekliyor (turuncu), butona basıldı (kullanıcı pembe K / yetkili mor Y), kapanış mesajı atıldı (gri).";
 let recentUpdate = false;
 
@@ -3672,6 +3756,7 @@ export default definePlugin({
         // Süre yazıları ve sayaç için dakikalık yenileme; sayaç DOM'u Discord yeniden çizerse diye 3 sn'de bir kontrol
         tickTimer = setInterval(() => bump(), 30000);
         counterInterval = setInterval(updateCounters, 3000);
+        waitForSplash();
         void refreshUpdateMarks();
         setTimeout(() => { void showWhatsNew(); }, 3000);
         setTimeout(() => { void notifyTicketUpdate(); }, 8000);
@@ -3679,6 +3764,7 @@ export default definePlugin({
     },
 
     stop() {
+        removeSplash();
         if (tickTimer) clearInterval(tickTimer);
         if (updateTimer) clearInterval(updateTimer);
         updateTimer = null;

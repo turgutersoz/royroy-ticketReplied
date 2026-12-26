@@ -18,7 +18,6 @@ import {
     ColorPicker,
     GuildRoleStore,
     GuildStore,
-    IconUtils,
     TextInput,
     useEffect,
     useState,
@@ -40,8 +39,10 @@ export async function isRecentlyUpdated() {
     return at > 0 && Date.now() - at < NEW_BADGE_MS;
 }
 
+/** Eklenti YALNIZ bu sunucuda çalışır; diğer sunucularda hiçbir şey yapmaz. */
+export const ONLY_GUILD_ID = "797770441754017802";
+
 type RepliedMap = Record<string, true>;
-type GuildMap = Record<string, true>;
 type RoleMap = Record<string, true>;
 export type TicketStyle = "subtle" | "bold" | "glow" | "neon";
 
@@ -87,7 +88,6 @@ export function applyTicketTheme() {
 
 function persist() {
     // CUSTOM alanları Settings proxy üzerinden diske yazılır
-    settings.store.enabledGuilds = { ...(settings.store.enabledGuilds || {}) };
     settings.store.staffRoles = { ...(settings.store.staffRoles || {}) };
 }
 
@@ -249,119 +249,27 @@ function ClosedColorSetting() {
     );
 }
 
-function GuildPickerSetting() {
-    const enabled = settings.use(["enabledGuilds"]).enabledGuilds || {};
-    const [query, setQuery] = useState("");
-    const guilds = useStateFromStores([GuildStore], () =>
-        Object.values(GuildStore.getGuilds()).sort((a, b) =>
-            a.name.localeCompare(b.name, "tr")
-        )
-    );
-
-    const filtered = !query.trim()
-        ? guilds
-        : guilds.filter(g => norm(g.name).includes(norm(query)) || g.id.includes(query.trim()));
-
-    const setEnabled = (next: GuildMap) => {
-        settings.store.enabledGuilds = next;
-        persist();
-    };
-
-    const toggle = (id: string, on: boolean) => {
-        const next = { ...enabled };
-        if (on) next[id] = true;
-        else delete next[id];
-        setEnabled(next);
-    };
-
+function ActiveGuildInfo() {
+    const name = useStateFromStores([GuildStore], () => GuildStore.getGuild(ONLY_GUILD_ID)?.name ?? null);
     return (
         <div className="vc-ticket-replied-guild-setting">
-            <Heading className={Margins.bottom8}>Aktif sunucular</Heading>
-            <Paragraph className={Margins.bottom8}>
-                Plugin yalnızca seçili sunucularda çalışır. Hiçbiri seçili değilse hiçbir yerde işaretlemez.
-            </Paragraph>
-            <TextInput
-                className={Margins.bottom8}
-                placeholder="Sunucu ara (isim veya ID)"
-                value={query}
-                onChange={setQuery}
-            />
-            <div className="vc-ticket-replied-guild-actions">
-                <button
-                    type="button"
-                    onClick={() => {
-                        const all: GuildMap = { ...enabled };
-                        for (const g of filtered) all[g.id] = true;
-                        setEnabled(all);
-                    }}
-                >
-                    {query.trim() ? "Filtrelenenleri seç" : "Tümünü seç"}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => {
-                        if (!query.trim()) {
-                            setEnabled({});
-                            return;
-                        }
-                        const next = { ...enabled };
-                        for (const g of filtered) delete next[g.id];
-                        setEnabled(next);
-                    }}
-                >
-                    {query.trim() ? "Filtrelenenleri temizle" : "Temizle"}
-                </button>
-            </div>
-            <div className="vc-ticket-replied-guild-list">
-                {filtered.map(guild => {
-                    const checked = !!enabled[guild.id];
-                    const icon =
-                        IconUtils.getGuildIconURL({
-                            id: guild.id,
-                            icon: guild.icon,
-                            size: 48,
-                        }) ?? undefined;
-                    const initials = (guild.name || "?").slice(0, 2).toUpperCase();
-
-                    return (
-                        <label key={guild.id} className="vc-ticket-replied-guild-row">
-                            <Checkbox
-                                value={checked}
-                                onChange={(_, v) => toggle(guild.id, !!v)}
-                                size={20}
-                            />
-                            {icon ? (
-                                <img className="vc-ticket-replied-guild-icon" src={icon} alt="" />
-                            ) : (
-                                <span className="vc-ticket-replied-guild-icon vc-ticket-replied-guild-icon--fallback">
-                                    {initials}
-                                </span>
-                            )}
-                            <span>{guild.name}</span>
-                        </label>
-                    );
-                })}
-                {!filtered.length && (
-                    <Paragraph style={{ opacity: 0.7 }}>Sonuç yok.</Paragraph>
-                )}
-            </div>
-            <Paragraph className={Margins.top8} style={{ opacity: 0.7 }}>
-                Seçili: {Object.keys(enabled).length} sunucu
-                {query.trim() ? ` · Gösterilen: ${filtered.length}` : ""}
+            <Heading className={Margins.bottom8}>Aktif sunucu</Heading>
+            <Paragraph>
+                {name
+                    ? `Eklenti yalnızca "${name}" sunucusunda çalışır.`
+                    : `Eklenti yalnızca ${ONLY_GUILD_ID} kimlikli sunucuda çalışır; bu hesap o sunucuda değil.`}
             </Paragraph>
         </div>
     );
 }
 
 function StaffRolePickerSetting() {
-    const enabledGuilds = settings.use(["enabledGuilds"]).enabledGuilds || {};
     const staffRoles = settings.use(["staffRoles"]).staffRoles || {};
     const [query, setQuery] = useState("");
 
-    const guildIds = Object.keys(enabledGuilds);
     const groups = useStateFromStores([GuildStore, GuildRoleStore], () => {
         const out: { id: string; name: string; roles: { id: string; name: string; colorString: string | null; }[]; }[] = [];
-        for (const id of guildIds) {
+        for (const id of [ONLY_GUILD_ID]) {
             const guild = GuildStore.getGuild(id);
             if (!guild) continue;
             const roles = GuildRoleStore.getSortedRoles(id)
@@ -406,10 +314,10 @@ function StaffRolePickerSetting() {
         <div className="vc-ticket-replied-guild-setting">
             <Heading className={Margins.bottom8}>Staff rolleri</Heading>
             <Paragraph className={Margins.bottom8}>
-                Bu rollere sahip üyeler staff sayılır (yetki kontrolüne ek). Önce yukarıdan sunucu seç.
+                Bu rollere sahip üyeler staff sayılır (yetki kontrolüne ek).
             </Paragraph>
-            {!guildIds.length ? (
-                <Paragraph style={{ opacity: 0.7 }}>Önce en az bir aktif sunucu seç.</Paragraph>
+            {!groups.length ? (
+                <Paragraph style={{ opacity: 0.7 }}>Bu hesap eklentinin çalıştığı sunucuda değil.</Paragraph>
             ) : (
                 <>
                     <TextInput
@@ -636,7 +544,7 @@ export const settings = definePluginSettings({
     // UI — değer tutmaz, CUSTOM store'u düzenler
     enabledGuildsUI: {
         type: OptionType.COMPONENT,
-        component: GuildPickerSetting,
+        component: ActiveGuildInfo,
     },
     staffRolesUI: {
         type: OptionType.COMPONENT,
@@ -776,6 +684,11 @@ export const settings = definePluginSettings({
         description: "💾 SİLMEDEN ÖNCE YEDEKLE: Ticket Tool transcript dosyasını diske indir; yedek alınamazsa ticket SİLİNMEZ (ne olur ne olmaz)",
         default: true,
     },
+    welcomeSplash: {
+        type: OptionType.BOOLEAN,
+        description: "👋 Discord açıldığında kullanıcı adını ekranda animasyonla göster",
+        default: true,
+    },
     updateCheckMinutes: {
         type: OptionType.NUMBER,
         description: "⬆️ Güncelleme kontrol aralığı (dakika). Yeni sürüm çıkınca uyarı gelir; 0 = yalnız Discord açılışında. En az 10.",
@@ -849,10 +762,6 @@ export const settings = definePluginSettings({
     },
 
     // Kalıcı veriler (CUSTOM — restart'ta silinmez)
-    enabledGuilds: {
-        type: OptionType.CUSTOM,
-        default: {} as GuildMap,
-    },
     staffRoles: {
         type: OptionType.CUSTOM,
         default: {} as RoleMap,

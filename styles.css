@@ -234,23 +234,6 @@ html[data-vc-ticket-style="neon"] [class*="containerDefault"]:has(.vc-ticket-rep
     user-select: none;
 }
 
-.vc-ticket-replied-guild-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 30%;
-    object-fit: cover;
-    background: color-mix(in srgb, currentColor 12%, transparent);
-    flex-shrink: 0;
-}
-
-.vc-ticket-replied-guild-icon--fallback {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11px;
-    font-weight: 700;
-}
-
 .vc-ticket-replied-guild-actions {
     display: flex;
     gap: 8px;
@@ -1099,6 +1082,40 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
     color: #fff;
 }
 
+/* "Tüm ticketler" renk filtresi (renkler .vc-ticket-counter-pill'den gelir) */
+.vc-ticket-desk-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 10px 2px;
+}
+
+.vc-ticket-desk-color {
+    min-width: 30px;
+    height: 22px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 11px;
+    line-height: 22px;
+    cursor: pointer;
+    transition: opacity .12s, filter .12s;
+}
+
+.vc-ticket-desk-color[data-dim="1"] { opacity: .4; }
+.vc-ticket-desk-color:hover { opacity: 1; filter: brightness(1.12); }
+
+.vc-ticket-desk-color-clear {
+    padding: 0 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted, #949ba4);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.vc-ticket-desk-color-clear:hover { color: var(--header-primary, #fff); }
+
 .vc-ticket-desk-stat[data-k="button"] {
     background: var(--vc-ticket-button-color, #eb459e);
 }
@@ -1792,4 +1809,67 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
     color: #fff;
     background: var(--vc-ticket-replied-color, #57f287);
     vertical-align: middle;
+}
+
+/* Discord açılışında kullanıcı adı animasyonu (tıklamaları engellemez).
+   Windows'ta animasyonlar kapalıyken de oynar; istemeyen welcomeSplash ayarından kapatır. */
+.vc-ticket-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    pointer-events: none;
+    color: #fff;
+    background: radial-gradient(circle at center, rgb(10 11 16 / 88%), rgb(10 11 16 / 60%));
+    animation: vc-ticket-splash 3.8s ease both;
+}
+
+.vc-ticket-splash-hello {
+    font-size: 20px;
+    font-weight: 500;
+    opacity: .8;
+    animation: vc-ticket-splash-rise .6s ease-out both;
+}
+
+.vc-ticket-splash-name {
+    font-size: min(84px, calc(130vw / var(--len, 12)));
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: pre;
+}
+
+.vc-ticket-splash-name span {
+    display: inline-block;
+    white-space: pre;
+    text-shadow: 0 0 28px var(--vc-ticket-replied-color, #57f287);
+    animation: vc-ticket-splash-letter .7s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+.vc-ticket-splash-line {
+    width: min(320px, 50vw);
+    height: 3px;
+    border-radius: 3px;
+    background: var(--vc-ticket-replied-color, #57f287);
+    animation: vc-ticket-splash-line .8s .9s ease-out both;
+}
+
+@keyframes vc-ticket-splash {
+    0%, 100% { opacity: 0; }
+    8%, 85% { opacity: 1; }
+}
+
+@keyframes vc-ticket-splash-rise {
+    from { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes vc-ticket-splash-letter {
+    from { opacity: 0; transform: translateY(40px) scale(.6); filter: blur(8px); }
+}
+
+@keyframes vc-ticket-splash-line {
+    from { transform: scaleX(0); }
 }
