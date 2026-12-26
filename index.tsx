@@ -1088,14 +1088,14 @@ function countKey(r: Result) {
     return r.state;
 }
 
-function renderCounter(host: Element, counts: Record<string, number>, where: "guild" | "category") {
+function renderCounter(host: Element, counts: Record<string, number>) {
     let el = host.querySelector(":scope > .vc-ticket-counter") as HTMLElement | null;
     const parts = COUNTER_ORDER.filter(o => counts[o.key]);
     if (!parts.length) { el?.remove(); return; }
     if (!el) {
         el = document.createElement("span");
         el.className = "vc-ticket-counter";
-        el.dataset.where = where;
+        el.dataset.where = "category";
         host.appendChild(el);
     }
     const sig = parts.map(o => o.key + counts[o.key]).join();
@@ -1143,7 +1143,6 @@ function updateCounters() {
         const answeredCats = new Set<string>();
         const desk = deskActive(guildId);
         const hidePinned = desk && settings.store.deskHidePinned !== false;
-        const total: Record<string, number> = {};
         const perCat = new Map<string, Record<string, number>>();
         const data: any = GuildChannelStore.getChannels(guildId);
         for (const entry of data?.SELECTABLE ?? []) {
@@ -1154,7 +1153,6 @@ function updateCounters() {
             if (r.state === "unknown") continue;
             if (desk && !inDesk(r)) continue; // masada solda sadece senin ticketlerin sayılır; cevapsızlar sağ panelde
             const k = countKey(r);
-            total[k] = (total[k] ?? 0) + 1;
             if (inDesk(r) && ch.parent_id) answeredCats.add(ch.parent_id);
             if (ch.parent_id) {
                 let c = perCat.get(ch.parent_id);
@@ -1168,18 +1166,13 @@ function updateCounters() {
         const header = document.querySelector('nav header [class*="guildBadgeAndName"]');
         if (header) {
             renderDeskToggle(header, guildId);
-            if (showCounter) {
-                renderCounter(header, total, "guild");
-                const el = header.querySelector(":scope > .vc-ticket-counter") as HTMLElement | null;
-                if (el) el.dataset.guild = guildId;
-            }
         }
         for (const [catId, counts] of perCat) {
             const host = document.querySelector(`[data-list-item-id="channels___${catId}"]`);
             if (!host) continue;
             renderSortBar(host, guildId);
             if (showCounter) {
-                renderCounter(host, counts, "category");
+                renderCounter(host, counts);
                 const el = host.querySelector(":scope > .vc-ticket-counter") as HTMLElement | null;
                 if (el) el.dataset.guild = guildId;
             }
@@ -3584,33 +3577,74 @@ function ttRunCloseBatch(guildId: string) {
 
 // ---------------------------------------------------------------- açılış animasyonu
 
-const SPLASH_MS = 3800; // styles.css içindeki vc-ticket-splash süresiyle aynı olmalı
+const SPLASH_MS = 4600; // styles.css içindeki vc-ticket-splash süresiyle aynı olmalı
 let splashDone = false; // Discord açılışı başına bir kez
 let splashTimer: ReturnType<typeof setTimeout> | null = null;
 let splashEl: HTMLElement | null = null;
 
-function showSplash(name: string) {
-    const root = document.createElement("div");
-    root.className = "vc-ticket-splash";
-    root.setAttribute("aria-hidden", "true");
-    const hello = document.createElement("div");
-    hello.className = "vc-ticket-splash-hello";
-    hello.textContent = "Hoş geldin";
-    const title = document.createElement("div");
-    title.className = "vc-ticket-splash-name";
+function splashGreeting(hour = new Date().getHours()) {
+    if (hour >= 5 && hour < 11) return "Günaydın";
+    if (hour >= 11 && hour < 17) return "İyi günler";
+    if (hour >= 17 && hour < 22) return "İyi akşamlar";
+    return "Hoş geldin"; // gece: "İyi geceler" veda gibi duruyor
+}
+
+/** Profil fotoğrafının çevresindeki halka: 4 ticket rengi sırayla çizilir, sonra hepsi "cevaplandı" yeşiline döner. */
+function splashRing() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("class", "vc-ticket-splash-ring");
+    for (const k of ["none", "awaiting", "staff", "mine", "done"]) {
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("cx", "50");
+        c.setAttribute("cy", "50");
+        c.setAttribute("r", "47");
+        c.setAttribute("pathLength", "100");
+        c.setAttribute("data-k", k);
+        svg.appendChild(c);
+    }
+    return svg;
+}
+
+function showSplash(name: string, avatarUrl?: string | null) {
+    const div = (cls: string, text?: string) => {
+        const el = document.createElement("div");
+        el.className = `vc-ticket-splash${cls}`;
+        if (text != null) el.textContent = text;
+        return el;
+    };
     const chars = Array.from(name);
+
+    const root = div("");
+    root.setAttribute("aria-hidden", "true");
+
+    // Fotoğraf yüklenemezse altındaki baş harf görünür
+    const avatar = div("-avatar", (chars[0] ?? "?").toLocaleUpperCase("tr"));
+    if (avatarUrl) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.onerror = () => img.remove();
+        img.src = avatarUrl;
+        avatar.appendChild(img);
+    }
+    const badge = div("-badge");
+    badge.append(div("-pulse"), avatar, splashRing());
+
+    const title = div("-name");
     // Uzun adlar da tek satıra sığsın
     title.style.setProperty("--len", String(Math.max(8, chars.length)));
     chars.forEach((c, i) => {
         const span = document.createElement("span");
         span.textContent = c;
-        // Harflerin toplam gecikmesi ad ne kadar uzun olursa olsun 0,8 sn'yi geçmez
-        span.style.animationDelay = `${Math.round(250 + i * Math.min(70, 800 / chars.length))}ms`;
+        // Harflerin toplam gecikmesi ad ne kadar uzun olursa olsun 0,5 sn'yi geçmez
+        span.style.animationDelay = `${Math.round(850 + i * Math.min(45, 500 / chars.length))}ms`;
         title.appendChild(span);
     });
-    const line = document.createElement("div");
-    line.className = "vc-ticket-splash-line";
-    root.append(hello, title, line);
+
+    const box = div("-box");
+    box.append(badge, div("-hello", splashGreeting()), title);
+    root.appendChild(box);
     document.body.appendChild(root);
     splashEl = root;
     splashTimer = setTimeout(removeSplash, SPLASH_MS);
@@ -3629,10 +3663,13 @@ function waitForSplash() {
     splashTimer = setTimeout(() => {
         splashTimer = null;
         if (settings.store.welcomeSplash === false) return;
-        const name = UserStore.getCurrentUser()?.username;
+        const user = UserStore.getCurrentUser();
+        const name = user?.username;
         if (!name || document.hidden || !GuildStore.getGuild(ONLY_GUILD_ID)) return waitForSplash();
         splashDone = true;
-        showSplash(name);
+        let avatar: string | null = null;
+        try { avatar = user.getAvatarURL(undefined, 256) ?? null; } catch { /* baş harf görünür */ }
+        showSplash(name, avatar);
     }, 1000);
 }
 

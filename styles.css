@@ -1811,33 +1811,109 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
     vertical-align: middle;
 }
 
-/* Discord açılışında kullanıcı adı animasyonu (tıklamaları engellemez).
+/* Discord açılışında karşılama animasyonu (tıklamaları engellemez).
    Windows'ta animasyonlar kapalıyken de oynar; istemeyen welcomeSplash ayarından kapatır. */
 .vc-ticket-splash {
+    --splash-ease: cubic-bezier(.16, 1, .3, 1);
+    --splash-green: var(--vc-ticket-replied-color, #57f287);
+
     position: fixed;
     inset: 0;
     z-index: 10000;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    color: #f4f5f7;
+    font-family: var(--font-display, var(--font-primary, inherit));
+    background: rgb(17 18 22 / 95%);
+    animation: vc-ticket-splash-fade 4.6s linear both;
+}
+
+.vc-ticket-splash-box {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 10px;
-    pointer-events: none;
-    color: #fff;
-    background: radial-gradient(circle at center, rgb(10 11 16 / 88%), rgb(10 11 16 / 60%));
-    animation: vc-ticket-splash 3.8s ease both;
+    animation: vc-ticket-splash-out .6s 4s ease-in forwards;
+}
+
+.vc-ticket-splash-badge {
+    position: relative;
+    width: 148px;
+    height: 148px;
+    margin-bottom: 26px;
+}
+
+.vc-ticket-splash-avatar {
+    position: absolute;
+    inset: 12px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #2b2d31;
+    font-size: 52px;
+    font-weight: 700;
+    animation: vc-ticket-splash-pop .8s .1s var(--splash-ease) both;
+}
+
+.vc-ticket-splash-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.vc-ticket-splash-ring {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    animation: vc-ticket-splash-spin 1.7s .25s var(--splash-ease) both;
+}
+
+.vc-ticket-splash-ring circle {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    transform-origin: 50% 50%;
+    stroke-dasharray: 19 81;
+    animation: vc-ticket-splash-arc .6s var(--splash-ease) both;
+}
+
+.vc-ticket-splash-ring circle[data-k="none"] { stroke: var(--vc-ticket-none-color, #ed4245); animation-delay: .3s; }
+.vc-ticket-splash-ring circle[data-k="awaiting"] { stroke: var(--vc-ticket-attention-color, #faa61a); transform: rotate(90deg); animation-delay: .42s; }
+.vc-ticket-splash-ring circle[data-k="staff"] { stroke: var(--vc-ticket-staff-color, #5865f2); transform: rotate(180deg); animation-delay: .54s; }
+.vc-ticket-splash-ring circle[data-k="mine"] { stroke: var(--splash-green); transform: rotate(270deg); animation-delay: .66s; }
+
+/* Son adım: halka yeşille kapanır */
+.vc-ticket-splash-ring circle[data-k="done"] {
+    stroke: var(--splash-green);
+    stroke-dasharray: 100 100;
+    animation: vc-ticket-splash-close .75s 1.75s cubic-bezier(.65, 0, .35, 1) both;
+}
+
+.vc-ticket-splash-pulse {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--splash-green);
+    border-radius: 50%;
+    animation: vc-ticket-splash-pulse 1.1s 2.4s ease-out both;
 }
 
 .vc-ticket-splash-hello {
+    margin-bottom: 2px;
     font-size: 20px;
     font-weight: 500;
-    opacity: .8;
-    animation: vc-ticket-splash-rise .6s ease-out both;
+    color: #b5bac1;
+    animation: vc-ticket-splash-rise .7s .7s var(--splash-ease) both;
 }
 
+/* Harfler alttan, görünmez bir çizginin ardından çıkar */
 .vc-ticket-splash-name {
-    font-size: min(84px, calc(130vw / var(--len, 12)));
-    font-weight: 800;
+    overflow: hidden;
+    padding: 0 .1em .12em;
+    font-size: min(68px, calc(130vw / var(--len, 12)));
+    font-weight: 700;
     line-height: 1.2;
     white-space: pre;
 }
@@ -1845,31 +1921,49 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
 .vc-ticket-splash-name span {
     display: inline-block;
     white-space: pre;
-    text-shadow: 0 0 28px var(--vc-ticket-replied-color, #57f287);
-    animation: vc-ticket-splash-letter .7s cubic-bezier(.2, 1.4, .4, 1) both;
+    animation: vc-ticket-splash-letter .9s var(--splash-ease) both;
 }
 
-.vc-ticket-splash-line {
-    width: min(320px, 50vw);
-    height: 3px;
-    border-radius: 3px;
-    background: var(--vc-ticket-replied-color, #57f287);
-    animation: vc-ticket-splash-line .8s .9s ease-out both;
-}
-
-@keyframes vc-ticket-splash {
+@keyframes vc-ticket-splash-fade {
     0%, 100% { opacity: 0; }
-    8%, 85% { opacity: 1; }
+    7%, 88% { opacity: 1; }
+}
+
+@keyframes vc-ticket-splash-out {
+    to { opacity: 0; transform: translateY(-14px) scale(1.03); }
+}
+
+@keyframes vc-ticket-splash-pop {
+    from { opacity: 0; transform: scale(.55); }
+}
+
+@keyframes vc-ticket-splash-spin {
+    from { transform: rotate(-200deg); }
+    to { transform: rotate(-90deg); }
+}
+
+@keyframes vc-ticket-splash-arc {
+    from { opacity: 0; stroke-dasharray: 0 100; }
+}
+
+@keyframes vc-ticket-splash-close {
+    0% { opacity: 0; stroke-dasharray: 0 100; }
+    1% { opacity: 1; }
+    100% { opacity: 1; stroke-dasharray: 100 0; }
+}
+
+@keyframes vc-ticket-splash-pulse {
+    0% { opacity: 0; transform: scale(1); }
+    15% { opacity: .7; }
+    100% { opacity: 0; transform: scale(1.45); }
 }
 
 @keyframes vc-ticket-splash-rise {
-    from { opacity: 0; transform: translateY(12px); }
+    from { opacity: 0; transform: translateY(10px); }
 }
 
 @keyframes vc-ticket-splash-letter {
-    from { opacity: 0; transform: translateY(40px) scale(.6); filter: blur(8px); }
-}
-
-@keyframes vc-ticket-splash-line {
-    from { transform: scaleX(0); }
+    0% { color: var(--splash-green); transform: translateY(115%); }
+    55% { color: var(--splash-green); }
+    100% { transform: none; }
 }

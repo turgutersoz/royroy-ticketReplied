@@ -1,6 +1,6 @@
 {
-    "version": "1.1.17",
-    "notes": "Masa > Tüm ticketler sekmesine renk filtresi eklendi: renkli düğmelere tıklayıp bir ya da birkaç rengi süzebilirsin. Discord açılınca kullanıcı adın ekranda animasyonla görünür (ayarlardan kapatılabilir). Eklenti artık yalnızca tek sunucuda (797770441754017802) çalışır; diğer sunucularda devre dışıdır ve sunucu seçimi ayarı kaldırıldı.",
+    "version": "1.1.18",
+    "notes": "Açılış animasyonu yenilendi: profil fotoğrafın, ticket renklerinden oluşup yeşile dönen halka ve saate göre selamlama. Sunucu adının yanındaki renkli sayaçlar kaldırıldı. Renk sayıları ve renge göre süzme sağ panelde: Masa > Tüm ticketler.",
     "files": [
         "index.tsx",
         "settings.tsx",

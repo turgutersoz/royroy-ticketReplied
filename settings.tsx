@@ -725,7 +725,7 @@ export const settings = definePluginSettings({
     },
     showCounter: {
         type: OptionType.BOOLEAN,
-        description: "Sunucu adının ve ticket kategorisinin yanında durum sayacı göster",
+        description: "Ticket kategorisinin yanında durum sayacı göster (masa kapalıyken görünür)",
         default: true,
     },
     sidebarSortBar: {

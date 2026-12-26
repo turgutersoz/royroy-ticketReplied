@@ -1,4 +1,4 @@
-﻿# TicketReplied guncellemesini uygular: Discord kapanir, Vencord yeniden derlenir, istemciler acilir.
+# TicketReplied guncellemesini uygular: Discord kapanir, Vencord yeniden derlenir, istemciler acilir.
 # Not: Windows PowerShell 5.1 BOM'suz dosyayi ANSI okur; bu yuzden betikte yalniz ASCII karakter var.
 param(
     [Parameter(Mandatory = $true)][string]$VencordRoot,
