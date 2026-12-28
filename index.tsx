@@ -1738,7 +1738,7 @@ function DeskClaim({ guildId }: { guildId: string; }) {
 
 function DeskPanel() {
     const rev = useRevision();
-    const s = settings.use(["deskMode", "waitWarnMinutes", "deskPanelWidth", "deskHidePinned"]);
+    const s = settings.use(["deskMode", "waitWarnMinutes", "deskPanelWidth", "deskHidePinned", "closeAfterAmount", "closeAfterUnit"]);
     const guildId = useStateFromStores([SelectedGuildStore], () => SelectedGuildStore.getGuildId());
     const selected = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId());
     const [top, setTop] = useState(0);
@@ -1819,13 +1819,17 @@ function DeskPanel() {
                     ) : (() => {
                         const n = countClosed(guildId);
                         const c = closeCandidates(guildId).length;
+                        const waiting = closeWaitingCount(guildId);
+                        const waitLabel = closeWaitLabel();
                         return (
                             <>
                                 <button
                                     type="button"
                                     className="vc-ticket-desk-cleanup-btn vc-ticket-desk-cleanup-btn--close"
                                     disabled={!c}
-                                    title="Kapanış mesajı atılmış (gri) ticketleri sırayla Close düğmesiyle kapatır — bot otomatik kapatmış ya da yetkili elle kapatmış, hepsi."
+                                    title={waitLabel
+                                        ? `Kapanış mesajı atılmış ve üzerinden ${waitLabel} geçmiş gri ticketleri sırayla Close ile kapatır.${waiting ? ` ${waiting} ticket henüz süreyi doldurmadı.` : ""}`
+                                        : "Kapanış mesajı atılmış (gri) ticketleri sırayla Close düğmesiyle kapatır — bot otomatik kapatmış ya da yetkili elle kapatmış, hepsi."}
                                     onClick={() => ttRunCloseBatch(guildId)}
                                 >
                                     🔒 Kapat{c ? ` (${c})` : ""}
@@ -3433,6 +3437,28 @@ function isCloseCandidate(r: Result) {
     return r.state === "closed";
 }
 
+/** Kapanış mesajından sonra beklenecek süre. 0 = bekleme yok. */
+function closeWaitMs() {
+    const n = Math.floor(Number(settings.store.closeAfterAmount));
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return n * (settings.store.closeAfterUnit === "hours" ? 3600_000 : 60_000);
+}
+
+function closeWaitLabel() {
+    const n = Math.floor(Number(settings.store.closeAfterAmount));
+    if (!Number.isFinite(n) || n <= 0) return "";
+    return n + (settings.store.closeAfterUnit === "hours" ? " saat" : " dakika");
+}
+
+/** Gri ticket, bekleme süresi dolduysa toplu kapatmaya girer. Süre kapanış mesajının saatinden sayılır. */
+function isCloseReady(r: Result, now = Date.now()) {
+    if (!isCloseCandidate(r)) return false;
+    const wait = closeWaitMs();
+    if (!wait) return true;
+    const ts = r.last?.ts || 0;
+    return ts > 0 && now - ts >= wait;
+}
+
 // Gömülü akıllı kalıp: "kapat/kapa/kapan" gövdesi + olumsuz EMİR/İSTEK çekimi (yın/yınız/yalım/sın/sınlar).
 //   Yakalar: kapatmayın, kapatmayınız, kapatmayalım, kapatmasın, kapamayın, kapamasın, kapanmasın, kapatılmasın...
 //   Yakalamaz (bilerek): kapatmama, kapatmamanız, kapatmak, kapatmayı, kapatma(bare), kapatıldı, kapatacağım,
@@ -3478,15 +3504,33 @@ function isCloseProtected(ch: Channel): boolean {
 
 function closeCandidates(guildId: string): Channel[] {
     const out: Channel[] = [];
+    const now = Date.now();
     try {
         const data: any = GuildChannelStore.getChannels(guildId);
         for (const entry of data?.SELECTABLE ?? []) {
             const ch = entry?.channel as Channel | undefined;
             if (!isTicketChannel(ch) || isCloseProtected(ch!)) continue;
-            if (isCloseCandidate(computeState(ch))) out.push(ch);
+            if (isCloseReady(computeState(ch), now)) out.push(ch);
         }
     } catch { /* yut */ }
     return out.sort((a, b) => snowflakeTime(a.id) - snowflakeTime(b.id)); // en eski önce
+}
+
+/** Gri ama bekleme süresi henüz dolmamış (korumasız) ticket sayısı. */
+function closeWaitingCount(guildId: string): number {
+    if (!closeWaitMs()) return 0;
+    let n = 0;
+    const now = Date.now();
+    try {
+        const data: any = GuildChannelStore.getChannels(guildId);
+        for (const entry of data?.SELECTABLE ?? []) {
+            const ch = entry?.channel as Channel | undefined;
+            if (!isTicketChannel(ch) || isCloseProtected(ch!)) continue;
+            const r = computeState(ch);
+            if (isCloseCandidate(r) && !isCloseReady(r, now)) n++;
+        }
+    } catch { /* yut */ }
+    return n;
 }
 
 function closeTicket(channel: Channel) {
@@ -3514,7 +3558,13 @@ async function ttBatchGo(guildId: string, kind: TtBatch["kind"], chans: Channel[
         if (kind === "close") {
             const live = ChannelStore.getChannel(c.id);
             if (live && isCloseProtected(live)) { ttNote(c.name, "korumalı (sabit ya da \"kapatmayın\" notu) — atlandı"); r = "skipped"; }
-            else if (live && !isCloseCandidate(computeState(live))) { ttNote(c.name, "durum değişti (müşteri yazmış olabilir)"); r = "skipped"; }
+            else if (live && !isCloseReady(computeState(live))) {
+                const st = computeState(live);
+                ttNote(c.name, isCloseCandidate(st)
+                    ? "kapanışın üzerinden henüz " + closeWaitLabel() + " geçmedi"
+                    : "durum değişti (müşteri yazmış olabilir)");
+                r = "skipped";
+            }
             else r = await ttCloseOne(c.id, guildId);
         } else {
             r = await ttCleanupOne(c.id, guildId);
@@ -3558,15 +3608,22 @@ function ttRunBatch(guildId: string) {
 function ttRunCloseBatch(guildId: string) {
     if (ttBatch.running) return;
     const chans = closeCandidates(guildId);
+    const waitLabel = closeWaitLabel();
     if (!chans.length) {
-        Alerts.show({ title: "Kapatılacak ticket yok 👍", body: "Kapanış mesajı atılmış (gri) ticket yok." });
+        const waiting = closeWaitingCount(guildId);
+        Alerts.show({
+            title: "Kapatılacak ticket yok 👍",
+            body: waiting && waitLabel
+                ? waiting + " gri ticket var ama kapanış mesajının üzerinden henüz " + waitLabel + " geçmedi."
+                : "Kapanış mesajı atılmış (gri) ticket yok."
+        });
         return;
     }
     const list = chans.slice(0, 20).map(c => "#" + c.name).join(", ") + (chans.length > 20 ? " …" : "");
     Alerts.show({
         title: "🔒 Ticketleri kapat",
-        body: chans.length + " ticket kapatılacak (kapanış mesajı atılmış tüm gri ticketler):\n" + list + "\n\n" +
-            "Her biri sırayla Close düğmesiyle kapatılır; o arada müşteri yazmışsa atlanır. " +
+        body: chans.length + " ticket kapatılacak (kapanış mesajı atılmış" + (waitLabel ? ", üzerinden " + waitLabel + " geçmiş" : "") + " gri ticketler):\n" + list + "\n\n" +
+            "Her biri sırayla Close düğmesiyle kapatılır; o arada müşteri yazmışsa veya süre dolmamışsa atlanır. " +
             "Kanallar \"" + ttClosedPrefix() + "-\" olur; silmek için sonra \"Closed'leri temizle\"yi kullan.\n\n" +
             "Başlatılsın mı?",
         confirmText: "Kapat",

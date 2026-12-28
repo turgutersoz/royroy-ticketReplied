@@ -1,14 +1,14 @@
 {
-    "version": "1.1.18",
-    "notes": "Açılış animasyonu yenilendi: profil fotoğrafın, ticket renklerinden oluşup yeşile dönen halka ve saate göre selamlama. Sunucu adının yanındaki renkli sayaçlar kaldırıldı. Renk sayıları ve renge göre süzme sağ panelde: Masa > Tüm ticketler.",
-    "files": [
-        "index.tsx",
-        "settings.tsx",
-        "native.ts",
-        "styles.css",
-        "version.ts",
-        "version.json",
-        "update-apply.ps1",
-        "repair.ps1"
-    ]
+    "version":  "1.1.20",
+    "notes":  "Toplu kapatma, kapanış mesajından sonra seçilen dakika veya saat geçmeden ticketi kapatmaz. Süre ayarında Dakika ve Saat seçilir.",
+    "files":  [
+                  "index.tsx",
+                  "settings.tsx",
+                  "native.ts",
+                  "styles.css",
+                  "version.ts",
+                  "version.json",
+                  "update-apply.ps1",
+                  "repair.ps1"
+              ]
 }

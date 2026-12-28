@@ -249,6 +249,46 @@ function ClosedColorSetting() {
     );
 }
 
+function CloseAfterSetting() {
+    const s = settings.use(["closeAfterAmount", "closeAfterUnit"]);
+    const amount = Math.max(0, Math.floor(Number(s.closeAfterAmount) || 0));
+    const unit = s.closeAfterUnit === "hours" ? "hours" : "minutes";
+    const [draft, setDraft] = useState(String(amount));
+    useEffect(() => { setDraft(String(amount)); }, [amount]);
+
+    const saveAmount = (raw: string) => {
+        setDraft(raw);
+        const n = Math.floor(Number(raw));
+        settings.store.closeAfterAmount = Number.isFinite(n) && n > 0 ? n : 0;
+    };
+
+    return (
+        <div className="vc-ticket-replied-closeafter">
+            <Heading className={Margins.bottom8}>⏱️ Kapatma beklemesi</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Kapanış mesajından (ör. ticketı sonlandırıyorum) sonra bu süre geçmeden Masa’daki 🔒 Kapat o tickete dokunmaz. 0 = bekleme yok. Süre kapanış mesajının saatinden işler; müşteri sonradan yazarsa sıfırlanır.
+            </Paragraph>
+            <div className="vc-ticket-replied-closeafter-row">
+                <TextInput
+                    type="number"
+                    value={draft}
+                    onChange={saveAmount}
+                    placeholder="0"
+                />
+                <div className="vc-ticket-replied-closeafter-units" role="group" aria-label="Süre birimi">
+                    <button type="button" data-on={unit === "minutes" ? "1" : "0"} onClick={() => { settings.store.closeAfterUnit = "minutes"; }}>Dakika</button>
+                    <button type="button" data-on={unit === "hours" ? "1" : "0"} onClick={() => { settings.store.closeAfterUnit = "hours"; }}>Saat</button>
+                </div>
+            </div>
+            <Paragraph className={Margins.top8} style={{ opacity: 0.75 }}>
+                {amount > 0
+                    ? `Şu an: kapanıştan sonra ${amount} ${unit === "hours" ? "saat" : "dakika"} beklenir.`
+                    : "Şu an: bekleme yok, gri ticketler hemen kapanır."}
+            </Paragraph>
+        </div>
+    );
+}
+
 function ActiveGuildInfo() {
     const name = useStateFromStores([GuildStore], () => GuildStore.getGuild(ONLY_GUILD_ID)?.name ?? null);
     return (
@@ -638,6 +678,18 @@ export const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "🛡️ ADI DEĞİŞTİRİLEN TİCKETLERİ KORU: adı varsayılandan (ör. ticket-30941) farklı olan — yani elle yeniden adlandırılmış — ticketleri önemli say; toplu/otomatik kapatma bunlara dokunmaz ve satırda 🛡️ gösterir.",
         default: true,
+    },
+    closeAfterUI: {
+        type: OptionType.COMPONENT,
+        component: CloseAfterSetting,
+    },
+    closeAfterAmount: {
+        type: OptionType.CUSTOM,
+        default: 0,
+    },
+    closeAfterUnit: {
+        type: OptionType.CUSTOM,
+        default: "minutes",
     },
     ticketAutoClose: {
         type: OptionType.BOOLEAN,
