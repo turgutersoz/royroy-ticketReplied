@@ -251,8 +251,9 @@ function ClosedColorSetting() {
 
 function CloseAfterSetting() {
     const s = settings.use(["closeAfterAmount", "closeAfterUnit"]);
-    const amount = Math.max(0, Math.floor(Number(s.closeAfterAmount) || 0));
-    const unit = s.closeAfterUnit === "hours" ? "hours" : "minutes";
+    const parsed = Math.floor(Number(s.closeAfterAmount));
+    const amount = s.closeAfterAmount == null || s.closeAfterAmount === "" || !Number.isFinite(parsed) ? 1 : Math.max(0, parsed);
+    const unit = s.closeAfterUnit === "minutes" ? "minutes" : "hours";
     const [draft, setDraft] = useState(String(amount));
     useEffect(() => { setDraft(String(amount)); }, [amount]);
 
@@ -273,7 +274,7 @@ function CloseAfterSetting() {
                     type="number"
                     value={draft}
                     onChange={saveAmount}
-                    placeholder="0"
+                    placeholder="1"
                 />
                 <div className="vc-ticket-replied-closeafter-units" role="group" aria-label="Süre birimi">
                     <button type="button" data-on={unit === "minutes" ? "1" : "0"} onClick={() => { settings.store.closeAfterUnit = "minutes"; }}>Dakika</button>
@@ -685,11 +686,16 @@ export const settings = definePluginSettings({
     },
     closeAfterAmount: {
         type: OptionType.CUSTOM,
-        default: 0,
+        default: 1,
     },
     closeAfterUnit: {
         type: OptionType.CUSTOM,
-        default: "minutes",
+        default: "hours",
+    },
+    // Eski varsayılan (0 / dakika) bir kez 1 saate çekilir; sonra kullanıcı 0 yazarsa kalır
+    closeAfterDefaultHour: {
+        type: OptionType.CUSTOM,
+        default: false,
     },
     ticketAutoClose: {
         type: OptionType.BOOLEAN,

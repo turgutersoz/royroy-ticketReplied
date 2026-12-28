@@ -3437,17 +3437,39 @@ function isCloseCandidate(r: Result) {
     return r.state === "closed";
 }
 
-/** Kapanış mesajından sonra beklenecek süre. 0 = bekleme yok. */
+/** Kapanış mesajından sonra beklenecek süre. Ayar yoksa 1 saat. 0 = bekleme yok. */
+function closeAfterAmount() {
+    const raw = settings.store.closeAfterAmount;
+    if (raw == null || raw === "") return 1;
+    const n = Math.floor(Number(raw));
+    return Number.isFinite(n) ? Math.max(0, n) : 1;
+}
+
+function closeAfterUnit() {
+    return settings.store.closeAfterUnit === "minutes" ? "minutes" : "hours";
+}
+
 function closeWaitMs() {
-    const n = Math.floor(Number(settings.store.closeAfterAmount));
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    return n * (settings.store.closeAfterUnit === "hours" ? 3600_000 : 60_000);
+    const n = closeAfterAmount();
+    if (n <= 0) return 0;
+    return n * (closeAfterUnit() === "hours" ? 3600_000 : 60_000);
 }
 
 function closeWaitLabel() {
+    const n = closeAfterAmount();
+    if (n <= 0) return "";
+    return n + (closeAfterUnit() === "hours" ? " saat" : " dakika");
+}
+
+/** 1.1.20'deki eski varsayılanı (0 / dakika) bir kez 1 saate çeker. */
+function migrateCloseAfterDefault() {
+    if (settings.store.closeAfterDefaultHour) return;
     const n = Math.floor(Number(settings.store.closeAfterAmount));
-    if (!Number.isFinite(n) || n <= 0) return "";
-    return n + (settings.store.closeAfterUnit === "hours" ? " saat" : " dakika");
+    if (!Number.isFinite(n) || n <= 0) {
+        settings.store.closeAfterAmount = 1;
+        settings.store.closeAfterUnit = "hours";
+    }
+    settings.store.closeAfterDefaultHour = true;
 }
 
 /** Gri ticket, bekleme süresi dolduysa toplu kapatmaya girer. Süre kapanış mesajının saatinden sayılır. */
@@ -3843,6 +3865,7 @@ export default definePlugin({
     start() {
         // Eski sürüm "cevapladım" işaretlerini kalıcı saklıyordu; yanlış işaretlerin kaynağı buydu.
         if (Object.keys(settings.store.repliedChannels ?? {}).length) settings.store.repliedChannels = {};
+        migrateCloseAfterDefault();
         applyTicketTheme();
         installSort();
         loadLocalHO();

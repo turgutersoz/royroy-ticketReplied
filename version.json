@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.20",
-    "notes":  "Toplu kapatma, kapanış mesajından sonra seçilen dakika veya saat geçmeden ticketi kapatmaz. Süre ayarında Dakika ve Saat seçilir.",
+    "version":  "1.1.21",
+    "notes":  "Kapatma beklemesinin varsayılanı 1 saat. Eski 0 değeri bir kez 1 saate çekilir.",
     "files":  [
                   "index.tsx",
                   "settings.tsx",
