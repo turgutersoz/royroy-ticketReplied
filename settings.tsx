@@ -20,10 +20,13 @@ import {
     GuildStore,
     TextInput,
     useEffect,
+    useRef,
+    UserStore,
     useState,
     useStateFromStores,
 } from "@webpack/common";
 
+import { AvatarChoice, AVATARS, buildAvatar, buildName, DEFAULT_EFFECT, Effect, EffectChoice, EFFECTS, freezeAt, PERIODS, periodAt, resolveAvatar, resolveEffect, showSplash, SplashTexts } from "./splash";
 import { PLUGIN_REPO, PLUGIN_VERSION } from "./version";
 import versionInfo from "./version.json";
 
@@ -286,6 +289,146 @@ function CloseAfterSetting() {
                     ? `Şu an: kapanıştan sonra ${amount} ${unit === "hours" ? "saat" : "dakika"} beklenir.`
                     : "Şu an: bekleme yok, gri ticketler hemen kapanır."}
             </Paragraph>
+        </div>
+    );
+}
+
+function ownAvatarUrl(size: number): string | null {
+    try { return UserStore.getCurrentUser()?.getAvatarURL(undefined, size) ?? null; } catch { return null; } // baş harf görünür
+}
+
+/** Açılış ekranını kayıtlı ayarlarla oynatır (Discord açılışı ve ayarlardaki önizleme) */
+export function playWelcomeSplash(period = periodAt()) {
+    const user = UserStore.getCurrentUser();
+    if (!user?.username) return;
+    const { welcomeEffect: effect, welcomeAvatar: avatar, welcomeTexts: texts } = settings.store;
+    showSplash({ name: user.username, avatarUrl: ownAvatarUrl(256), effect, avatar, texts: texts as SplashTexts, period });
+}
+
+/** Efekt resmi: durağan halde efektin ortasından bir kare, üzerine gelince canlı oynar. */
+function EffectArt({ choice, name, live }: { choice: EffectChoice; name: string; live: boolean; }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const draw = () => {
+            const effect: Effect = choice === "random" && !live ? "konfeti" : resolveEffect(choice);
+            ref.current?.replaceChildren(buildName(name, effect, { still: !live }));
+        };
+        draw();
+        if (!live) return;
+        const id = setInterval(draw, 2600);
+        return () => clearInterval(id);
+    }, [choice, name, live]);
+    return <div ref={ref} className="vc-ticket-splash-tile-art" />;
+}
+
+/** Avatar efekti resmi: kullanıcının kendi fotoğrafıyla; durağan halde tek kare, üzerine gelince canlı oynar. */
+function AvatarArt({ choice, live }: { choice: AvatarChoice; live: boolean; }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const name = UserStore.getCurrentUser()?.username ?? "?";
+        const draw = () => {
+            const badge = buildAvatar(name, ownAvatarUrl(128), choice === "random" && !live ? "gokkusagi" : resolveAvatar(choice));
+            ref.current?.replaceChildren(badge);
+            if (!live) freezeAt(badge, 1500);
+        };
+        draw();
+        if (!live) return;
+        const id = setInterval(draw, 3600);
+        return () => clearInterval(id);
+    }, [choice, live]);
+    return <div ref={ref} className="vc-ticket-splash-tile-art" />;
+}
+
+function SplashTile({ label, selected, onClick, children }: { label: string; selected: boolean; onClick(): void; children(live: boolean): any; }) {
+    const [live, setLive] = useState(false);
+    return (
+        <button
+            type="button"
+            className="vc-ticket-splash-tile"
+            aria-pressed={selected}
+            onClick={onClick}
+            onMouseEnter={() => setLive(true)}
+            onMouseLeave={() => setLive(false)}
+            onFocus={() => setLive(true)}
+            onBlur={() => setLive(false)}
+        >
+            {children(live)}
+            <span className="vc-ticket-splash-tile-label">{selected ? "✓ " : ""}{label}</span>
+        </button>
+    );
+}
+
+function ChoiceBadge({ id }: { id: string; }) {
+    if (id !== "auto" && id !== "random") return null;
+    return <span className="vc-ticket-splash-tile-badge">{id === "auto" ? "🕒" : "🎲"}</span>;
+}
+
+function WelcomeSplashSetting() {
+    const s = settings.use(["welcomeEffect", "welcomeAvatar", "welcomeTexts"]);
+    const effect = s.welcomeEffect || DEFAULT_EFFECT;
+    const avatar = s.welcomeAvatar || "auto";
+    const texts = (s.welcomeTexts ?? {}) as SplashTexts;
+    // Küçük resme sığsın diye uzun adların başı gösterilir
+    const name = Array.from(UserStore.getCurrentUser()?.username ?? "kullanıcı").slice(0, 10).join("");
+
+    const saveText = (id: string, key: "hello" | "message", value: string) => {
+        // Vencord ayar deposuna düz (proxy olmayan) nesne yazılmalı
+        const next = JSON.parse(JSON.stringify(texts));
+        next[id] = { ...next[id], [key]: value };
+        settings.store.welcomeTexts = next;
+    };
+
+    return (
+        <div>
+            <Heading className={Margins.bottom8}>👋 Açılış ekranı</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Selam ve mesaj, hangi efekti seçersen seç günün saatine göre değişir. Resmin üzerine gelince efekt oynar, tıklayınca seçilir.
+            </Paragraph>
+            <Button size="small" className={Margins.bottom16} onClick={() => playWelcomeSplash()}>▶ Şimdi önizle</Button>
+
+            <Heading className={Margins.bottom8}>Kullanıcı adı efekti</Heading>
+            <div className="vc-ticket-splash-picker">
+                {EFFECTS.map(e => (
+                    <SplashTile key={e.id} label={e.label} selected={effect === e.id} onClick={() => { settings.store.welcomeEffect = e.id; }}>
+                        {live => (
+                            <>
+                                <EffectArt choice={e.id} name={name} live={live} />
+                                <ChoiceBadge id={e.id} />
+                            </>
+                        )}
+                    </SplashTile>
+                ))}
+            </div>
+
+            <Heading className={Margins.bottom8}>Avatar efekti</Heading>
+            <div className="vc-ticket-splash-picker">
+                {AVATARS.map(a => (
+                    <SplashTile key={a.id} label={a.label} selected={avatar === a.id} onClick={() => { settings.store.welcomeAvatar = a.id; }}>
+                        {live => (
+                            <>
+                                <AvatarArt choice={a.id} live={live} />
+                                <ChoiceBadge id={a.id} />
+                            </>
+                        )}
+                    </SplashTile>
+                ))}
+            </div>
+
+            <Heading className={Margins.bottom8}>Selam ve mesajlar</Heading>
+            <Paragraph className={Margins.bottom8}>
+                Boş bırakırsan hazır yazılar kullanılır; hazır mesajlar her açılışta değişir.
+            </Paragraph>
+            <div className="vc-ticket-splash-texts">
+                {PERIODS.flatMap(p => [
+                    <span key={p.id} className="vc-ticket-splash-texts-when">
+                        {p.label}
+                        <small>{String(p.from).padStart(2, "0")}:00 – {String(p.to).padStart(2, "0")}:00</small>
+                    </span>,
+                    <TextInput key={p.id + "-h"} aria-label={`${p.label} selamı`} maxLength={40} placeholder={p.hello} value={texts[p.id]?.hello ?? ""} onChange={(v: string) => saveText(p.id, "hello", v)} />,
+                    <TextInput key={p.id + "-m"} aria-label={`${p.label} mesajı`} maxLength={120} placeholder={p.messages[0]} value={texts[p.id]?.message ?? ""} onChange={(v: string) => saveText(p.id, "message", v)} />,
+                ])}
+            </div>
+            <Button size="small" variant="secondary" onClick={() => { settings.store.welcomeTexts = {}; }}>Hazır yazılara dön</Button>
         </div>
     );
 }
@@ -747,10 +890,31 @@ export const settings = definePluginSettings({
         description: "👋 Discord açıldığında kullanıcı adını ekranda animasyonla göster",
         default: true,
     },
+    welcomeUI: {
+        type: OptionType.COMPONENT,
+        component: WelcomeSplashSetting,
+    },
+    welcomeEffect: {
+        type: OptionType.CUSTOM,
+        default: DEFAULT_EFFECT as EffectChoice,
+    },
+    welcomeAvatar: {
+        type: OptionType.CUSTOM,
+        default: "auto" as AvatarChoice,
+    },
+    welcomeTexts: {
+        type: OptionType.CUSTOM,
+        default: {} as SplashTexts,
+    },
     updateCheckMinutes: {
         type: OptionType.NUMBER,
-        description: "⬆️ Güncelleme kontrol aralığı (dakika). Yeni sürüm çıkınca uyarı gelir; 0 = yalnız Discord açılışında. En az 10.",
-        default: 30,
+        description: "⬆️ Güncelleme kontrol aralığı (dakika). 0 = yalnız Discord açılışında kontrol eder. Aralıklı kontrol için en az 10 yaz (ör. 30).",
+        default: 0,
+    },
+    // Eski varsayılan (30) bir kez 0'a çekilir; sonra kullanıcı 30 yazarsa kalır
+    updateCheckMigrated: {
+        type: OptionType.CUSTOM,
+        default: false,
     },
     ttBackupDir: {
         type: OptionType.STRING,

@@ -849,6 +849,80 @@ html[data-vc-ticket-desk-hide-pinned] #channels [class*="containerDefault"]:has(
 .vc-ticket-desk-claim-cnt[data-state="closed"]   { --vc-tc: var(--vc-ticket-closed-color, #80848e); }
 .vc-ticket-desk-claim-cnt[data-state="none"]     { --vc-tc: var(--vc-ticket-none-color, #ed4245); }
 
+/* Devral: müşterisi uzun bekleyen ticketler. 1 = 30 dk - 1 saat (sarı, sakin), 2 = 1 saat üzeri (kırmızı, yanıp söner) */
+.vc-ticket-desk-wait {
+    flex-shrink: 0;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 17px;
+    white-space: nowrap;
+}
+
+.vc-ticket-desk-wait[data-wait="1"] { color: #2b1d00; background: #ffc53d; }
+.vc-ticket-desk-wait[data-wait="2"] { color: #fff; background: #d92d3a; }
+
+.vc-ticket-desk-claim-tick[data-wait="1"] {
+    background: rgb(255 197 61 / 16%);
+    box-shadow: inset 3px 0 0 #ffc53d, inset 0 0 0 1px rgb(255 197 61 / 40%);
+}
+
+.vc-ticket-desk-claim-tick[data-wait="2"] {
+    background: rgb(237 66 69 / 20%);
+    box-shadow: inset 4px 0 0 #ed4245, inset 0 0 0 1px rgb(237 66 69 / 55%);
+    animation: vc-ticket-wait-pulse 1.6s ease-in-out infinite;
+}
+
+.vc-ticket-desk-claim-tick[data-wait="1"] .vc-ticket-desk-claim-tickname { color: #ffe2a0; }
+.vc-ticket-desk-claim-tick[data-wait="2"] .vc-ticket-desk-claim-tickname { color: #ffc9cc; }
+.vc-ticket-desk-claim-tick[data-wait]:not([data-wait="0"])[data-selected="1"] { outline: 1px solid #fff; }
+.vc-ticket-desk-claim-tick[data-wait="1"]:hover { background: rgb(255 197 61 / 28%); }
+
+.vc-ticket-desk-claim-group[data-wait="1"] .vc-ticket-desk-claim-row { border-color: rgb(255 197 61 / 65%); }
+.vc-ticket-desk-claim-group[data-wait="2"] .vc-ticket-desk-claim-row { border-color: #ed4245; }
+
+.vc-ticket-desk-hour.vc-ticket-desk-waitbtn { flex: 1 1 auto; padding-inline: 6px; white-space: nowrap; }
+.vc-ticket-desk-waitbtn[data-wait="1"][data-on="1"] { color: #2b1d00; background: #ffc53d; border-color: #ffc53d; }
+.vc-ticket-desk-waitbtn[data-wait="2"][data-on="1"] { background: #d92d3a; border-color: #d92d3a; }
+
+@keyframes vc-ticket-wait-pulse {
+    50% { background: rgb(237 66 69 / 42%); }
+}
+
+/* Devral: yetkili şu an ses odasındaysa */
+.vc-ticket-desk-claim-voice {
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    max-width: 100%;
+    margin: 2px 0;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    color: #7ee2a0;
+    background: rgb(35 165 90 / 22%);
+}
+
+.vc-ticket-desk-claim-voice[data-afk="1"] {
+    color: var(--text-muted, #949ba4);
+    background: rgb(128 132 142 / 22%);
+}
+
+.vc-ticket-desk-claim-voice svg,
+.vc-ticket-desk-claim-voice span:not(.vc-ticket-desk-claim-voice-room) { flex-shrink: 0; }
+
+.vc-ticket-desk-claim-voice-room {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Devral: açılır grup (yetkilinin ticketlerini devralmadan önce gör) */
 .vc-ticket-desk-claim-group { margin-bottom: 6px; }
 .vc-ticket-desk-claim-group .vc-ticket-desk-claim-row { margin-bottom: 0; cursor: pointer; }
@@ -1859,14 +1933,16 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
     color: #f4f5f7;
     font-family: var(--font-display, var(--font-primary, inherit));
     background: rgb(17 18 22 / 95%);
-    animation: vc-ticket-splash-fade 4.6s linear both;
+    animation: vc-ticket-splash-fade var(--splash-ms, 5.4s) linear both;
 }
 
 .vc-ticket-splash-box {
     display: flex;
     flex-direction: column;
     align-items: center;
-    animation: vc-ticket-splash-out .6s 4s ease-in forwards;
+    position: relative;
+    text-shadow: 0 1px 14px rgb(0 0 0 / 45%);
+    animation: vc-ticket-splash-out .6s calc(var(--splash-ms, 5.4s) - .6s) ease-in forwards;
 }
 
 .vc-ticket-splash-badge {
@@ -1933,17 +2009,146 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
     animation: vc-ticket-splash-pulse 1.1s 2.4s ease-out both;
 }
 
+/* ---- avatar efektleri (halka dışındakiler; --i: parça sırası) */
+.vc-ticket-splash-aura {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    animation: vc-ticket-splash-pop .9s .25s var(--splash-ease, ease-out) both;
+}
+.vc-ticket-splash-aura::before,
+.vc-ticket-splash-aura::after,
+.vc-ticket-splash-aura i { content: ""; position: absolute; border-radius: 50%; }
+.vc-ticket-splash-badge[data-avatar="sade"] .vc-ticket-splash-aura { inset: 9px; background: rgb(255 255 255 / 85%); }
+
+/* Neon: titreyerek yanan tüp */
+.vc-ticket-splash-badge[data-avatar="neon"] .vc-ticket-splash-aura::before {
+    inset: 3px;
+    border: 4px solid #eafcff;
+    box-shadow: 0 0 6px #4cc9ff, 0 0 18px #2a8cff, 0 0 38px #7a3cff, inset 0 0 14px #2a8cff;
+    animation: vc-ticket-name-neon 1.1s .4s both, vc-ticket-avatar-breathe 1.6s 1.5s ease-in-out infinite;
+}
+
+/* Gökkuşağı: dönen renk halkası ve yumuşak yansıması */
+.vc-ticket-splash-badge[data-avatar="gokkusagi"] .vc-ticket-splash-aura::before,
+.vc-ticket-splash-badge[data-avatar="gokkusagi"] .vc-ticket-splash-aura::after {
+    inset: 3px;
+    background: conic-gradient(#ff4d6d, #ffb03b, #f9f871, #57f287, #4cc9ff, #8b5cf6, #ff4d6d);
+    animation: vc-ticket-splash-turn 2.6s linear infinite;
+}
+.vc-ticket-splash-badge[data-avatar="gokkusagi"] .vc-ticket-splash-aura::before { inset: -6px; filter: blur(14px); opacity: .75; }
+
+/* Yörünge: üç gezegen farklı hızla döner */
+.vc-ticket-splash-badge[data-avatar="yorunge"] .vc-ticket-splash-aura i {
+    inset: calc(var(--i) * -13px + 2px);
+    border: 1px solid rgb(255 255 255 / 34%);
+    rotate: calc(var(--i) * 130deg + 40deg);
+    animation: vc-ticket-splash-turn calc(1.9s + var(--i) * .9s) linear infinite;
+}
+.vc-ticket-splash-badge[data-avatar="yorunge"] .vc-ticket-splash-aura i::before {
+    --size: calc(17px - var(--i) * 3px);
+
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: calc(var(--size) / -2);
+    width: var(--size);
+    height: var(--size);
+    margin-left: calc(var(--size) / -2);
+    border-radius: 50%;
+    background: #ffd166;
+    box-shadow: 0 0 12px 1px #ffd166;
+}
+.vc-ticket-splash-badge[data-avatar="yorunge"] .vc-ticket-splash-aura i:nth-child(2)::before { background: #6ecbff; box-shadow: 0 0 12px 1px #6ecbff; }
+.vc-ticket-splash-badge[data-avatar="yorunge"] .vc-ticket-splash-aura i:nth-child(3)::before { background: #ff8fb8; box-shadow: 0 0 12px 1px #ff8fb8; }
+
+/* Işınlar: güneş gibi dönen ışık */
+.vc-ticket-splash-badge[data-avatar="isik"] .vc-ticket-splash-aura::before {
+    inset: -34px;
+    background: repeating-conic-gradient(#ffe08a 0 8deg, transparent 8deg 24deg);
+    mask: radial-gradient(closest-side, #000 62%, transparent 98%);
+    animation: vc-ticket-splash-turn 14s linear infinite;
+}
+.vc-ticket-splash-badge[data-avatar="isik"] .vc-ticket-splash-aura::after { inset: 6px; background: #ffe9ad; box-shadow: 0 0 26px 6px rgb(255 214 120 / 75%); }
+
+/* Radar: dışa yayılan dalgalar */
+.vc-ticket-splash-badge[data-avatar="radar"] .vc-ticket-splash-aura { background: radial-gradient(closest-side, transparent 88%, var(--splash-green, #57f287) 89% 93%, transparent 94%); }
+.vc-ticket-splash-badge[data-avatar="radar"] .vc-ticket-splash-aura i {
+    inset: 5px;
+    border: 3px solid var(--splash-green, #57f287);
+    animation: vc-ticket-avatar-radar 1.8s calc(.6s + var(--i) * .6s) ease-out infinite both;
+}
+
+/* Alev: biçim değiştiren iki sıcak katman */
+.vc-ticket-splash-badge[data-avatar="alev"] .vc-ticket-splash-aura::before,
+.vc-ticket-splash-badge[data-avatar="alev"] .vc-ticket-splash-aura::after {
+    inset: -10px -4px 0;
+    background: conic-gradient(#ff3d00, #ffb300 12%, #ff6a00 25%, #ffd54f 38%, #ff3d00 52%, #ffb300 66%, #ff6a00 80%, #ffe082 90%, #ff3d00);
+    filter: blur(6px);
+    animation: vc-ticket-avatar-flame 1.5s linear infinite;
+}
+.vc-ticket-splash-badge[data-avatar="alev"] .vc-ticket-splash-aura::before { inset: -20px -10px -4px; filter: blur(15px); opacity: .85; animation-duration: 2.3s; animation-direction: reverse; }
+
+/* Altın: parlayan halka ve yıldız parıltıları */
+.vc-ticket-splash-badge[data-avatar="altin"] .vc-ticket-splash-aura::before {
+    inset: 2px;
+    background: conic-gradient(#fff3c4, #b9770e 14%, #f6c343 30%, #fff8dc 42%, #b9770e 58%, #ffd873 76%, #8a5a08 88%, #fff3c4);
+    box-shadow: 0 0 22px rgb(246 195 67 / 60%);
+    animation: vc-ticket-splash-turn 3.4s linear infinite;
+}
+.vc-ticket-splash-badge[data-avatar="altin"] .vc-ticket-splash-aura i {
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin: -10px;
+    border-radius: 0;
+    background: #fff6d0;
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+    rotate: calc(var(--i) * 60deg + 20deg);
+    animation: vc-ticket-avatar-spark 1.5s calc(.7s + var(--i) * .25s) ease-in-out infinite both;
+}
+
+@keyframes vc-ticket-avatar-breathe { 50% { filter: brightness(1.25) drop-shadow(0 0 8px #4cc9ff); } }
+@keyframes vc-ticket-avatar-radar {
+    0% { opacity: 0; transform: scale(1); }
+    12% { opacity: .9; }
+    100% { opacity: 0; transform: scale(1.55); }
+}
+@keyframes vc-ticket-avatar-flame {
+    0% { border-radius: 50%; transform: rotate(0); }
+    25% { border-radius: 42% 58% 55% 45% / 56% 44% 58% 42%; }
+    50% { border-radius: 57% 43% 44% 56% / 43% 57% 45% 55%; transform: rotate(180deg); }
+    75% { border-radius: 46% 54% 58% 42% / 55% 47% 53% 45%; }
+    100% { border-radius: 50%; transform: rotate(360deg); }
+}
+@keyframes vc-ticket-avatar-spark {
+    0%, 100% { opacity: 0; transform: translateY(-76px) scale(.2); }
+    50% { opacity: 1; transform: translateY(-76px) scale(1.15); }
+}
+
 .vc-ticket-splash-hello {
     margin-bottom: 2px;
     font-size: 20px;
     font-weight: 500;
-    color: #b5bac1;
+    color: rgb(255 255 255 / 88%);
     animation: vc-ticket-splash-rise .7s .7s var(--splash-ease) both;
 }
 
-/* Harfler alttan, görünmez bir çizginin ardından çıkar */
+.vc-ticket-splash-message {
+    margin-top: 8px;
+    font-size: 17px;
+    font-weight: 500;
+    color: rgb(255 255 255 / 85%);
+    text-align: center;
+    animation: vc-ticket-splash-rise .7s 1.9s var(--splash-ease) both;
+}
+
+/* ---- kullanıcı adı ve efektleri (harf gecikmeleri --d / --w, splash.ts) */
 .vc-ticket-splash-name {
-    overflow: hidden;
+    --splash-accent: var(--vc-ticket-replied-color, #57f287);
+
+    position: relative;
     padding: 0 .1em .12em;
     font-size: min(68px, calc(130vw / var(--len, 12)));
     font-weight: 700;
@@ -1954,12 +2159,192 @@ html[data-vc-ticket-desk] nav header [class*="bannerImage"] {
 .vc-ticket-splash-name span {
     display: inline-block;
     white-space: pre;
-    animation: vc-ticket-splash-letter .9s var(--splash-ease) both;
+    animation-delay: var(--d);
+    animation-fill-mode: both;
 }
+
+/* Seçim resmi: efektin ortasında donmuş kare */
+.vc-ticket-splash-name[data-still],
+.vc-ticket-splash-name[data-still]::before,
+.vc-ticket-splash-name[data-still]::after,
+.vc-ticket-splash-name[data-still] * { animation-play-state: paused !important; }
+
+/* Yükseliş: harfler görünmez bir çizginin ardından çıkar */
+.vc-ticket-splash-name[data-effect="yukselis"] { overflow: hidden; }
+.vc-ticket-splash-name[data-effect="yukselis"] span {
+    animation-name: vc-ticket-splash-letter;
+    animation-duration: .9s;
+    animation-timing-function: cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Neon: tabela gibi titreyerek yanar */
+.vc-ticket-splash-name[data-effect="neon"] {
+    color: #f2fbff;
+    text-shadow: 0 0 .06em #fff, 0 0 .18em #4cc9ff, 0 0 .45em #2a8cff, 0 0 .9em #7a3cff;
+}
+.vc-ticket-splash-name[data-effect="neon"] span { animation-name: vc-ticket-name-neon; animation-duration: 1.1s; }
+
+/* Daktilo: harf harf yazılır, imleç yanıp söner */
+.vc-ticket-splash-name[data-effect="daktilo"] { font-family: Consolas, "Cascadia Mono", monospace; }
+.vc-ticket-splash-name[data-effect="daktilo"] span { animation-name: vc-ticket-name-type; animation-duration: var(--step); animation-timing-function: step-end; }
+.vc-ticket-splash-name[data-effect="daktilo"]::after {
+    content: "";
+    position: absolute;
+    right: -.02em;
+    bottom: .28em;
+    width: .07em;
+    height: .82em;
+    background: var(--splash-accent);
+    opacity: 0;
+    animation: vc-ticket-name-caret .8s var(--end) step-end infinite;
+}
+
+/* Dalga: harfler zıplayarak gelir, sonra dalgalanır */
+.vc-ticket-splash-name[data-effect="dalga"] span {
+    animation: vc-ticket-name-bounce .7s var(--d) cubic-bezier(.3, 1.6, .5, 1) both, vc-ticket-name-wave 1.3s calc(var(--w) + .7s) ease-in-out infinite;
+}
+
+/* Altın parıltı: üzerinden ışık geçer */
+.vc-ticket-splash-name[data-effect="altin"] { text-shadow: none; filter: drop-shadow(0 2px .1em rgb(0 0 0 / 55%)); }
+.vc-ticket-splash-name[data-effect="altin"] span {
+    padding-bottom: .15em; /* y, g, ş kuyrukları boyasız kalmasın */
+    margin-bottom: -.15em;
+    color: transparent;
+    background: linear-gradient(180deg, #fff3c4 15%, #f6c343 48%, #b9770e 52%, #ffd873 88%);
+    background-clip: text;
+    animation: vc-ticket-splash-rise .6s var(--d) ease-out both, vc-ticket-name-shine 1.7s calc(var(--w) + .5s) ease-in-out infinite;
+}
+
+/* Glitch: renk kayması */
+.vc-ticket-splash-name[data-effect="glitch"] span { animation-name: vc-ticket-name-cut; animation-duration: .25s; animation-timing-function: step-end; }
+.vc-ticket-splash-name[data-effect="glitch"]::before,
+.vc-ticket-splash-name[data-effect="glitch"]::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    text-shadow: none;
+    mix-blend-mode: screen;
+    animation: vc-ticket-name-glitch-a 1.5s var(--start) steps(1, end) infinite both;
+}
+.vc-ticket-splash-name[data-effect="glitch"]::before { color: #ff2e63; }
+.vc-ticket-splash-name[data-effect="glitch"]::after { color: #08f7fe; animation-name: vc-ticket-name-glitch-b; }
+
+/* Odaklanma: bulanıktan nete */
+.vc-ticket-splash-name[data-effect="odak"] span { animation-name: vc-ticket-name-focus; animation-duration: .9s; animation-timing-function: ease-out; }
+
+/* Konfeti: ticket renklerinde patlama */
+.vc-ticket-splash-name[data-effect="konfeti"] span { animation-name: vc-ticket-name-bounce; animation-duration: .6s; animation-timing-function: cubic-bezier(.3, 1.6, .5, 1); }
+.vc-ticket-splash-name[data-effect="konfeti"] i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: .13em;
+    height: .22em;
+    border-radius: .03em;
+    animation: vc-ticket-name-confetti 1.9s calc(var(--start) + .25s) cubic-bezier(.12, .8, .35, 1) both;
+}
+
+@keyframes vc-ticket-splash-turn { to { transform: rotate(360deg); } }
+@keyframes vc-ticket-name-neon {
+    0% { opacity: 0; }
+    12% { opacity: .9; }
+    18% { opacity: .15; }
+    34% { opacity: 1; }
+    42% { opacity: .3; }
+    56%, 100% { opacity: 1; }
+}
+@keyframes vc-ticket-name-type {
+    0% { opacity: 0; }
+    1% { opacity: 1; box-shadow: .07em 0 0 var(--splash-accent); }
+    100% { opacity: 1; }
+}
+@keyframes vc-ticket-name-caret { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes vc-ticket-name-bounce { from { opacity: 0; transform: translateY(-.7em) scale(.6); } }
+@keyframes vc-ticket-name-wave { 50% { color: var(--splash-accent); transform: translateY(-.2em); } }
+@keyframes vc-ticket-name-shine { 18% { filter: brightness(1.7) drop-shadow(0 0 .12em #ffe08a); } 40% { filter: none; } }
+@keyframes vc-ticket-name-cut {
+    0% { opacity: 0; transform: translateX(-.3em); }
+    40% { opacity: 1; transform: translateX(.12em); }
+    70% { transform: translateX(-.05em); }
+}
+@keyframes vc-ticket-name-glitch-a {
+    0%, 100% { opacity: .9; transform: translate(-.07em, .02em); clip-path: inset(12% 0 58% 0); }
+    10% { transform: translate(.08em, 0); clip-path: inset(62% 0 14% 0); }
+    20% { transform: translate(-.05em, 0); clip-path: inset(36% 0 40% 0); }
+    30%, 70% { opacity: 0; }
+    75% { opacity: .9; transform: translate(-.1em, .03em); clip-path: inset(20% 0 44% 0); }
+    85% { opacity: 0; }
+}
+@keyframes vc-ticket-name-glitch-b {
+    0%, 100% { opacity: .9; transform: translate(.07em, -.02em); clip-path: inset(56% 0 16% 0); }
+    10% { transform: translate(-.08em, 0); clip-path: inset(14% 0 64% 0); }
+    20% { transform: translate(.05em, 0); clip-path: inset(44% 0 30% 0); }
+    30%, 70% { opacity: 0; }
+    75% { opacity: .9; transform: translate(.1em, -.03em); clip-path: inset(50% 0 20% 0); }
+    85% { opacity: 0; }
+}
+@keyframes vc-ticket-name-focus { from { opacity: 0; filter: blur(.35em); transform: scale(1.7); } }
+@keyframes vc-ticket-name-confetti {
+    0% { opacity: 0; transform: translate(0, 0) scale(.3); }
+    8% { opacity: 1; }
+    70% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+    100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 1.1em)) rotate(calc(var(--r) * 1.4)); }
+}
+
+/* ---- ayarlar: resimli seçim */
+.vc-ticket-splash-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.vc-ticket-splash-tile {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+    border: 2px solid var(--border-subtle, #3f4147);
+    border-radius: 10px;
+    background: var(--background-secondary, #2b2d31);
+    color: var(--header-primary, #f2f3f5);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+}
+.vc-ticket-splash-tile:hover { border-color: var(--text-muted, #949ba4); }
+.vc-ticket-splash-tile:focus-visible { outline: 2px solid var(--brand-500, #5865f2); outline-offset: 2px; }
+.vc-ticket-splash-tile[aria-pressed="true"] { border-color: var(--vc-ticket-replied-color, #57f287); }
+
+.vc-ticket-splash-tile-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 76px;
+    overflow: hidden;
+    background: #16171c;
+    color: #f4f5f7;
+}
+.vc-ticket-splash-tile-art .vc-ticket-splash-name { font-size: min(24px, calc(150px / var(--len, 8))); }
+.vc-ticket-splash-tile-badge { position: absolute; right: 6px; top: 4px; font-size: 15px; line-height: 1.2; }
+.vc-ticket-splash-tile-art .vc-ticket-splash-badge { margin: 0; zoom: .36; color: #f4f5f7; }
+.vc-ticket-splash-tile-label { display: block; padding: 6px 4px; }
+
+.vc-ticket-splash-texts {
+    display: grid;
+    grid-template-columns: max-content 1fr 2fr;
+    align-items: center;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+}
+.vc-ticket-splash-texts-when { font-size: 13px; font-weight: 600; color: var(--header-primary, #f2f3f5); }
+.vc-ticket-splash-texts-when small { display: block; font-weight: 500; color: var(--text-muted, #949ba4); }
 
 @keyframes vc-ticket-splash-fade {
     0%, 100% { opacity: 0; }
-    7%, 88% { opacity: 1; }
+    6%, 90% { opacity: 1; }
 }
 
 @keyframes vc-ticket-splash-out {

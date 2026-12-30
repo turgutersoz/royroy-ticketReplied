@@ -1,14 +1,15 @@
 {
-    "version":  "1.1.21",
-    "notes":  "Kapatma beklemesinin varsayılanı 1 saat. Eski 0 değeri bir kez 1 saate çekilir.",
-    "files":  [
-                  "index.tsx",
-                  "settings.tsx",
-                  "native.ts",
-                  "styles.css",
-                  "version.ts",
-                  "version.json",
-                  "update-apply.ps1",
-                  "repair.ps1"
-              ]
+    "version": "1.1.22",
+    "notes": "Açılış ekranındaki selam ve mesaj günün saatine göre değişir. Kullanıcı adı ve avatar efektleri ayarlardan resimli seçilir, yazılar düzenlenebilir. Devral sekmesi: müşterisi 30 dk - 1 saat ve 1 saatten uzun bekleyen ticketler ayrı düğmelerle süzülür ve farklı renk/efektle görünür. Devral sekmesinde yetkili şu an bir ses odasındaysa adının altında \"Seste\" etiketi ve oda adı görünür; hepsini devralırken de uyarır. Güncelleme kontrolü varsayılan olarak yalnızca Discord açılışında yapılır; aralık ayarlardan açılabilir.",
+    "files": [
+        "index.tsx",
+        "settings.tsx",
+        "native.ts",
+        "splash.ts",
+        "styles.css",
+        "version.ts",
+        "version.json",
+        "update-apply.ps1",
+        "repair.ps1"
+    ]
 }

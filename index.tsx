@@ -20,6 +20,7 @@ import {
     Menu,
     MessageStore,
     PermissionsBits,
+    PermissionStore,
     Alerts,
     ContextMenuApi,
     Modal,
@@ -41,7 +42,8 @@ import {
     useStateFromStores,
 } from "@webpack/common";
 
-import { applyTicketTheme, LAST_VERSION_KEY, ONLY_GUILD_ID, PLUGIN_NOTES, settings, UPDATED_AT_KEY } from "./settings";
+import { applyTicketTheme, LAST_VERSION_KEY, ONLY_GUILD_ID, PLUGIN_NOTES, playWelcomeSplash, settings, UPDATED_AT_KEY } from "./settings";
+import { removeSplash } from "./splash";
 import managedStyle from "./styles.css?managed";
 import { PLUGIN_VERSION } from "./version";
 
@@ -628,11 +630,13 @@ interface Result {
     by?: ButtonBy;            // button durumunda kim bastı
     who?: string;             // önceki cevabı veren staff (tooltip için)
     lastStaff?: string;       // son GERÇEK yetkili adı (bot kapanış mesajından bağımsız; devral gruplaması için)
+    lastStaffId?: string;     // aynı yetkilinin kullanıcı kimliği (Devral'da "seste" göstergesi için)
     last?: TicketEvent;       // son hareket (avatar + süre)
     history: TicketEvent[];   // son hareketler, yeniden eskiye
     answered?: boolean;       // herhangi bir staff (sen dahil) en az bir kez yazdı mı
     owner?: "me" | "other";   // ticket kimin: en son yazan staff sen misin, başkası mı
     lastUser?: TicketEvent;   // müşterinin son hareketi (masa paneli önizlemesi)
+    waitSince?: number;       // müşteri ne zamandır cevap bekliyor: son yetkili hareketinden SONRAKİ İLK müşteri hareketi
     handoff?: HandoffInfo;    // aktarıldı / boşa bırakıldı ve henüz yeni sahibi yazmadı -> yanıp söner
     mentioned?: boolean;      // bu tickette biri SENİ kişisel olarak etiketledi (<@senin id>)
     mentionTs?: number;       // en son etiketlenme zamanı
@@ -678,6 +682,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
     const gid = channel.guild_id!;
     let mine = false;
     let lastStaffName: string | undefined;
+    let lastStaffId: string | undefined;
     let lastStaffKind: Kind | undefined;
     let handoff: HandoffInfo | undefined;
     let claimed = false;
@@ -729,6 +734,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
         } else if (isStaff(gid, uid)) {
             kind = "staff";
             lastStaffName = name;
+            lastStaffId = uid;
         } else {
             kind = "user";
         }
@@ -739,6 +745,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
             if (m.handoff.type === "release") {
                 mine = false;
                 lastStaffName = undefined;
+                lastStaffId = undefined;
                 lastStaffKind = undefined;
                 handoff = { type: "release", by: name, ts: m.ts };
                 events.push({ kind, name, avatar, ts: m.ts, preview: "↩️ Ticketi boşa bıraktı" });
@@ -748,6 +755,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
                 mine = toMe;
                 lastStaffKind = toMe ? "me" : "staff";
                 lastStaffName = toMe ? undefined : toName;
+                lastStaffId = toMe ? undefined : m.handoff.to;
                 handoff = { type: "transfer", by: name, toMe, toName, ts: m.ts };
                 events.push({ kind, name, avatar, ts: m.ts, preview: `➡️ ${toMe ? "Sana" : toName} aktardı` });
             }
@@ -778,6 +786,7 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
             mine = true;
             lastStaffKind = "me";
             lastStaffName = undefined;
+            lastStaffId = undefined;
             myLastTs = Math.max(myLastTs, localHO.ts);
             claimed = true;
             // Kimden devralındığı: claim'de kaydedildiyse onu kullan; yoksa (eski devralmalar)
@@ -794,12 +803,13 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
         }
     } else if (localHO && (!last || localHO.ts >= last.ts)) {
         if (localHO.type === "release") {
-            mine = false; lastStaffName = undefined; lastStaffKind = undefined;
+            mine = false; lastStaffName = undefined; lastStaffId = undefined; lastStaffKind = undefined;
             handoff = { type: "release", by: "Sen", ts: localHO.ts };
         } else {
             mine = false;
             lastStaffKind = "staff";
             lastStaffName = (localHO.to && memberName(gid, localHO.to)) || "başka yetkili";
+            lastStaffId = localHO.to;
             handoff = { type: "transfer", by: "Sen", toMe: false, toName: lastStaffName, ts: localHO.ts };
         }
     } else if (localHO) {
@@ -827,10 +837,17 @@ function computeStateRaw(channel: Channel, msgs: Msg[] | null): Result {
         if (!lastStaffReplyTs && (e.kind === "me" || e.kind === "staff") && !e.botClose) lastStaffReplyTs = e.ts;
         if (lastUser && lastRealUser && lastStaffReplyTs) break;
     }
+    // Müşteri üst üste yazsa da bekleme sıfırlanmasın: sondaki kesintisiz müşteri hareketlerinin ilki
+    let waitSince: number | undefined;
+    for (let i = events.length - 1; i >= 0; i--) {
+        if (events[i].botClose) continue;
+        if (events[i].kind !== "user") break;
+        waitSince = events[i].ts;
+    }
     const owner: Result["owner"] = lastStaffKind === "me" ? "me" : lastStaffKind === "staff" ? "other" : undefined;
     // Etiket "aktif": seni etiketlediler ve o etiketten SONRA sen henüz cevap yazmadın. Cevap verince temizlenir.
     const mentionActive = mentioned && mentionTs > myLastTs;
-    const base = { last, history, answered, lastUser, owner, handoff, mentioned, mentionTs, mentionActive, claimed, claimedFrom, lastStaff: lastStaffName, noClose };
+    const base = { last, history, answered, lastUser, waitSince, owner, handoff, mentioned, mentionTs, mentionActive, claimed, claimedFrom, lastStaff: lastStaffName, lastStaffId, noClose };
 
     // Kapanış mesajı en son hareketse (müşteri sonradan yazmadıysa) ticket kapatılmaya hazır
     if (last?.closing && settings.store.showClosed !== false) {
@@ -903,6 +920,24 @@ function isUrgent(r: Result) {
     if (!needsReply || !r.last) return false;
     const limit = Math.max(1, Number(settings.store.waitWarnMinutes) || 30);
     return Date.now() - r.last.ts > limit * 60000;
+}
+
+type WaitLevel = 0 | 1 | 2; // 1 = 30 dk - 1 saat, 2 = 1 saat üzeri
+
+/** Müşteri cevap bekliyorsa ne kadar süredir beklediğine göre kademe (Devral filtresi ve efektleri) */
+function waitLevel(r: Result, now = Date.now()): WaitLevel {
+    if (!r.waitSince || !(r.state === "awaiting" || (r.state === "button" && r.by === "user"))) return 0;
+    const min = (now - r.waitSince) / 60000;
+    return min >= 60 ? 2 : min >= 30 ? 1 : 0;
+}
+
+/** "45dk", "1sa 20dk", "2g 3sa" */
+function waitText(ts: number, now = Date.now()) {
+    const min = Math.max(0, Math.floor((now - ts) / 60000));
+    const h = Math.floor(min / 60), d = Math.floor(h / 24);
+    if (d) return `${d}g${h % 24 ? ` ${h % 24}sa` : ""}`;
+    if (h) return `${h}sa${min % 60 ? ` ${min % 60}dk` : ""}`;
+    return `${min}dk`;
 }
 
 function eventText(e: TicketEvent) {
@@ -1638,18 +1673,62 @@ function DeskSearch({ guildId, selected, query, setQuery }: { guildId: string; s
     );
 }
 
+interface StaffVoice { room: string; afk: boolean; mute: boolean; deaf: boolean; }
+
+/** Yetkili bu sunucuda, senin görebildiğin bir ses odasındaysa bilgisi (gizli odalar Discord'daki gibi gösterilmez). */
+function staffVoice(guildId: string, uids: string[]): StaffVoice | null {
+    for (const uid of uids) {
+        const v = VoiceStateStore.getVoiceState(guildId, uid);
+        const ch = v?.channelId ? ChannelStore.getChannel(v.channelId) : null;
+        if (!v || !ch || !PermissionStore.can(PermissionsBits.VIEW_CHANNEL, ch)) continue;
+        return {
+            room: ch.name,
+            afk: (GuildStore.getGuild(guildId) as any)?.afkChannelId === ch.id,
+            mute: !!(v.selfMute || v.mute || v.suppress),
+            deaf: !!(v.selfDeaf || v.deaf),
+        };
+    }
+    return null;
+}
+
 // ---- masa: DEVRAL sekmesi (DC'den ayrılan / başka staff'ın aktif ticketlerini kendine çek)
 function DeskClaim({ guildId }: { guildId: string; }) {
     useRevision();
     const selected = useStateFromStores([SelectedChannelStore], () => SelectedChannelStore.getChannelId());
     const groups = collectByStaff(guildId);
+    // Biri sese girince/çıkınca ya da sesini kapatınca liste hemen güncellensin
+    const voiceJson = useStateFromStores([VoiceStateStore, ChannelStore, PermissionStore],
+        () => JSON.stringify(groups.map(g => staffVoice(guildId, g.uids))),
+        [guildId, groups.map(g => g.uids.join()).join("|")]);
+    const voices: (StaffVoice | null)[] = JSON.parse(voiceJson);
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
     const toggle = (name: string) => setExpanded(prev => { const n = new Set(prev); if (n.has(name)) n.delete(name); else n.add(name); return n; });
     const now = Date.now();
-    const claimAll = (name: string, ids: string[]) => {
+    // Bekleme filtresi: 0 = tümü, 1 = 30 dk - 1 saat, 2 = 1 saat üzeri
+    const [wait, setWait] = useState<WaitLevel>(0);
+    const pickWait = (w: WaitLevel) => { setWait(cur => cur === w ? 0 : w); setExpanded(new Set()); };
+    const waitTotals = [0, 0, 0];
+    const views = groups.map((g, i) => {
+        const ticks = g.ids.flatMap(id => {
+            const ch = ChannelStore.getChannel(id);
+            if (!ch) return [];
+            const r = computeState(ch);
+            return [{ id, ch, r, level: waitLevel(r, now) }];
+        });
+        const waits = [0, 0, 0];
+        for (const t of ticks) { waits[t.level]++; waitTotals[t.level]++; }
+        // 30 dk'yı geçenler en üstte, en uzun bekleyen önce; diğerlerinin sırası değişmez
+        const shown = (wait ? ticks.filter(t => t.level === wait) : ticks)
+            .sort((a, b) => a.level && b.level ? a.r.waitSince! - b.r.waitSince! : +!!b.level - +!!a.level);
+        return { g, voice: voices[i], waits, shown };
+    }).filter(v => !wait || v.shown.length);
+    // Süzülmüşken en uzun bekleyeni olan yetkili üstte
+    if (wait) views.sort((a, b) => a.shown[0].r.waitSince! - b.shown[0].r.waitSince!);
+    const waitName = wait === 2 ? "1 saatten uzun bekleyen" : wait === 1 ? "30 dk - 1 saat bekleyen" : "aktif";
+    const claimAll = (name: string, ids: string[], voice?: StaffVoice | null) => {
         Alerts.show({
             title: "Ticketleri devral",
-            body: `${name} adlı yetkilinin ${ids.length} aktif ticketini KENDİNE çekeceksin. Bunlar "Senin ticketlerin"e geçer ve 🤝 işareti taşır. Kanala mesaj GİTMEZ. Onaylıyor musun?`,
+            body: `${voice && !voice.afk ? `🔊 ${name} şu an seste (${voice.room}), müsait olabilir. ` : ""}${name} adlı yetkilinin ${ids.length} ${waitName} ticketini KENDİNE çekeceksin. Bunlar "Senin ticketlerin"e geçer ve 🤝 işareti taşır. Kanala mesaj GİTMEZ. Onaylıyor musun?`,
             confirmText: `Devral (${ids.length})`,
             cancelText: "Vazgeç",
             onConfirm: () => { bulkClaim(ids, name); },
@@ -1660,12 +1739,32 @@ function DeskClaim({ guildId }: { guildId: string; }) {
             <div className="vc-ticket-desk-sub">
                 Başka yetkililerin aktif ticketleri · satıra tıkla = ticketleri gör · tek tek devralabilirsin (kanala mesaj gitmez)
             </div>
+            {groups.length > 0 && (
+                <div className="vc-ticket-desk-hours">
+                    {([[0, "Tümü"], [1, "⏳ 30–60 dk"], [2, "🔥 1 saat+"]] as [WaitLevel, string][]).map(([w, label]) => (
+                        <button
+                            key={w}
+                            type="button"
+                            className="vc-ticket-desk-hour vc-ticket-desk-waitbtn"
+                            data-wait={w}
+                            data-on={wait === w ? "1" : "0"}
+                            title={w ? `Müşterisi ${w === 2 ? "1 saatten uzun süredir" : "30 dakika ile 1 saat arası"} cevap bekleyen ticketler` : "Tüm aktif ticketler"}
+                            onClick={() => pickWait(w)}
+                        >
+                            {label}{w ? ` (${waitTotals[w]})` : ""}
+                        </button>
+                    ))}
+                </div>
+            )}
             {groups.length === 0 && <div className="vc-ticket-desk-empty">Başka staff'ta aktif ticket yok 🎉</div>}
+            {groups.length > 0 && views.length === 0 && <div className="vc-ticket-desk-empty">Bu kadar bekleyen ticket yok 🎉</div>}
             <div className="vc-ticket-desk-list">
-                {groups.map(g => {
-                    const isOpen = expanded.has(g.name);
+                {views.map(({ g, voice, waits, shown }) => {
+                    // Süzülmüşken gruplar açık gelir; tıklama yine açar/kapatır
+                    const isOpen = expanded.has(g.name) !== !!wait;
+                    const ids = shown.map(t => t.id);
                     return (
-                        <div key={g.name} className="vc-ticket-desk-claim-group" data-open={isOpen ? "1" : "0"}>
+                        <div key={g.name} className="vc-ticket-desk-claim-group" data-open={isOpen ? "1" : "0"} data-wait={wait || (waits[2] ? 2 : waits[1] ? 1 : 0)}>
                             <div
                                 className="vc-ticket-desk-claim-row"
                                 role="button"
@@ -1676,7 +1775,20 @@ function DeskClaim({ guildId }: { guildId: string; }) {
                                 {g.avatar ? <img className="vc-ticket-desk-av" src={g.avatar} alt="" /> : <span className="vc-ticket-desk-av vc-ticket-desk-av--none" />}
                                 <div className="vc-ticket-desk-body">
                                     <div className="vc-ticket-desk-name">{g.name}</div>
-                                    <div className="vc-ticket-desk-who">{g.ids.length} aktif ticket</div>
+                                    {voice && (
+                                        <div
+                                            className="vc-ticket-desk-claim-voice"
+                                            data-afk={voice.afk ? "1" : "0"}
+                                            title={`Şu an seste: ${voice.room}${voice.afk ? " (AFK odası)" : ""}${voice.deaf ? " · sağırlaştırılmış" : voice.mute ? " · mikrofonu kapalı" : ""}`}
+                                        >
+                                            <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+                                                <path d="M12 3a1 1 0 0 0-1.7-.7L6.6 6H4a2 2 0 0 0-2 2v8c0 1.1.9 2 2 2h2.6l3.7 3.7A1 1 0 0 0 12 21Zm4.5 3.2a1 1 0 0 1 1.4 0 8.5 8.5 0 0 1 0 11.6 1 1 0 1 1-1.4-1.4 6.5 6.5 0 0 0 0-8.8 1 1 0 0 1 0-1.4Z" />
+                                            </svg>
+                                            <span className="vc-ticket-desk-claim-voice-room">{voice.afk ? "AFK" : "Seste"} · {voice.room}</span>
+                                            {voice.deaf ? <span>🎧✕</span> : voice.mute ? <span>🔇</span> : null}
+                                        </div>
+                                    )}
+                                    <div className="vc-ticket-desk-who">{wait ? `${g.ids.length} ticketten ${ids.length} tanesi` : `${g.ids.length} aktif ticket`}</div>
                                     <div className="vc-ticket-desk-claim-counts">
                                         {CLAIM_COUNT_ORDER.map(s => g.counts[s.k]
                                             ? (
@@ -1685,28 +1797,28 @@ function DeskClaim({ guildId }: { guildId: string; }) {
                                                 </span>
                                             )
                                             : null)}
+                                        {waits[1] > 0 && <span className="vc-ticket-desk-wait" data-wait="1" title={`${waits[1]} ticket 30 dk - 1 saat arası cevap bekliyor`}>⏳ {waits[1]}</span>}
+                                        {waits[2] > 0 && <span className="vc-ticket-desk-wait" data-wait="2" title={`${waits[2]} ticket 1 saatten uzun süredir cevap bekliyor`}>🔥 {waits[2]}</span>}
                                     </div>
                                 </div>
                                 <button
                                     type="button"
                                     className="vc-ticket-desk-claim-btn"
-                                    title={`${g.name} adlı yetkilinin ${g.ids.length} aktif ticketinin HEPSİNİ kendine çek`}
-                                    onClick={e => { e.stopPropagation(); claimAll(g.name, g.ids); }}
+                                    title={`${g.name} adlı yetkilinin ${ids.length} ${waitName} ticketinin HEPSİNİ kendine çek`}
+                                    onClick={e => { e.stopPropagation(); claimAll(g.name, ids, voice); }}
                                 >
-                                    Devral ({g.ids.length})
+                                    Devral ({ids.length})
                                 </button>
                             </div>
                             {isOpen && (
                                 <div className="vc-ticket-desk-claim-sub">
-                                    {g.ids.map(id => {
-                                        const ch = ChannelStore.getChannel(id);
-                                        if (!ch) return null;
-                                        const r = computeState(ch);
+                                    {shown.map(({ id, ch, r, level }) => {
                                         return (
                                             <div
                                                 key={id}
                                                 className="vc-ticket-desk-claim-tick"
                                                 data-state={r.state}
+                                                data-wait={level}
                                                 data-selected={selected === id ? "1" : "0"}
                                                 role="button"
                                                 title="Tıkla: ticket'a git (önizle)"
@@ -1714,7 +1826,9 @@ function DeskClaim({ guildId }: { guildId: string; }) {
                                             >
                                                 <span className="vc-ticket-desk-mine-hash">#</span>
                                                 <span className="vc-ticket-desk-claim-tickname">{displayNameOf(ch)}</span>
-                                                {r.last && <span className="vc-ticket-time">{ago(r.last.ts, now)}</span>}
+                                                {level
+                                                    ? <span className="vc-ticket-desk-wait" data-wait={level} title="Müşteri bu süredir cevap bekliyor (yetkilinin son cevabından sonraki ilk mesajdan beri)">{level === 2 ? "🔥" : "⏳"} {waitText(r.waitSince!, now)}</span>
+                                                    : r.last && <span className="vc-ticket-time">{ago(r.last.ts, now)}</span>}
                                                 <button
                                                     type="button"
                                                     className="vc-ticket-desk-claim-one"
@@ -2344,7 +2458,7 @@ function bulkClaim(ids: string[], from?: string) {
 }
 
 /** Aktif ticketleri, o an sahibi olan BAŞKA staff'a göre grupla (devral sekmesi için). */
-type StaffGroup = { name: string; ids: string[]; avatar?: string; counts: Record<string, number>; };
+type StaffGroup = { name: string; uids: string[]; ids: string[]; avatar?: string; counts: Record<string, number>; };
 function collectByStaff(guildId: string): StaffGroup[] {
     const map = new Map<string, StaffGroup>();
     const data: any = GuildChannelStore.getChannels(guildId);
@@ -2359,8 +2473,9 @@ function collectByStaff(guildId: string): StaffGroup[] {
         const staffEv = r.history.find(h => h.kind === "staff" && !h.botClose); // bot kapanış mesajını yetkili sayma
         const name = r.lastStaff || staffEv?.name || "Yetkili";       // gerçek son yetkili (bot adı değil)
         let e = map.get(name);
-        if (!e) map.set(name, e = { name, ids: [], avatar: staffEv?.avatar, counts: {} });
+        if (!e) map.set(name, e = { name, uids: [], ids: [], avatar: staffEv?.avatar, counts: {} });
         e.ids.push(ch!.id);
+        if (r.lastStaffId && !e.uids.includes(r.lastStaffId)) e.uids.push(r.lastStaffId);
         e.counts[r.state] = (e.counts[r.state] ?? 0) + 1;             // renk/durum kırılımı
     }
     return [...map.values()].sort((a, b) => b.ids.length - a.ids.length);
@@ -3052,7 +3167,7 @@ function autoCloseOnMessage(message: any) {
 // ---- YEREL YEDEK (silmeden önce Ticket Tool transcript dosyasını diske indir) ----
 const Native = VencordNative.pluginHelpers.TicketReplied as PluginNative<typeof import("./native")>;
 
-// Güncelleme kontrolü açılışta ve sonra ayardaki aralıkla tekrarlanır. Aynı sürüm için uyarı bir kez
+// Güncelleme kontrolü açılışta yapılır; ayarda aralık yazılıysa (varsayılan 0 = kapalı) o aralıkla tekrarlanır. Aynı sürüm için uyarı bir kez
 // gösterilir; "Sonra" denirse UPDATE_REMIND_MS sonra yeniden hatırlatılır (her kontrolde rahatsız etmez).
 const UPDATE_REMIND_MS = 4 * 3600_000;
 let notifiedVersion = "";
@@ -3064,6 +3179,13 @@ function updateIntervalMs() {
     const min = Number(settings.store.updateCheckMinutes);
     if (!Number.isFinite(min) || min <= 0) return 0;      // 0 = aralıklı kontrol kapalı
     return Math.max(10, min) * 60_000;                     // GitHub sınırı için en az 10 dk
+}
+
+/** Vencord varsayılanı diske yazdığı için eski kullanıcılarda 30 kayıtlı: bir kez yeni varsayılana (0) çeker. Elle yazılmış başka değere dokunmaz. */
+function migrateUpdateCheckDefault() {
+    if (settings.store.updateCheckMigrated) return;
+    if (Number(settings.store.updateCheckMinutes) === 30) settings.store.updateCheckMinutes = 0;
+    settings.store.updateCheckMigrated = true;
 }
 
 // Dakikada bir bakılır, ayar her seferinde yeniden okunur: aralık değişince yeniden başlatma gerekmez
@@ -3656,99 +3778,19 @@ function ttRunCloseBatch(guildId: string) {
 
 // ---------------------------------------------------------------- açılış animasyonu
 
-const SPLASH_MS = 4600; // styles.css içindeki vc-ticket-splash süresiyle aynı olmalı
+// Görünümü splash.ts üretir; burada yalnız ne zaman gösterileceği var
 let splashDone = false; // Discord açılışı başına bir kez
-let splashTimer: ReturnType<typeof setTimeout> | null = null;
-let splashEl: HTMLElement | null = null;
-
-function splashGreeting(hour = new Date().getHours()) {
-    if (hour >= 5 && hour < 11) return "Günaydın";
-    if (hour >= 11 && hour < 17) return "İyi günler";
-    if (hour >= 17 && hour < 22) return "İyi akşamlar";
-    return "Hoş geldin"; // gece: "İyi geceler" veda gibi duruyor
-}
-
-/** Profil fotoğrafının çevresindeki halka: 4 ticket rengi sırayla çizilir, sonra hepsi "cevaplandı" yeşiline döner. */
-function splashRing() {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 100 100");
-    svg.setAttribute("class", "vc-ticket-splash-ring");
-    for (const k of ["none", "awaiting", "staff", "mine", "done"]) {
-        const c = document.createElementNS(NS, "circle");
-        c.setAttribute("cx", "50");
-        c.setAttribute("cy", "50");
-        c.setAttribute("r", "47");
-        c.setAttribute("pathLength", "100");
-        c.setAttribute("data-k", k);
-        svg.appendChild(c);
-    }
-    return svg;
-}
-
-function showSplash(name: string, avatarUrl?: string | null) {
-    const div = (cls: string, text?: string) => {
-        const el = document.createElement("div");
-        el.className = `vc-ticket-splash${cls}`;
-        if (text != null) el.textContent = text;
-        return el;
-    };
-    const chars = Array.from(name);
-
-    const root = div("");
-    root.setAttribute("aria-hidden", "true");
-
-    // Fotoğraf yüklenemezse altındaki baş harf görünür
-    const avatar = div("-avatar", (chars[0] ?? "?").toLocaleUpperCase("tr"));
-    if (avatarUrl) {
-        const img = document.createElement("img");
-        img.alt = "";
-        img.onerror = () => img.remove();
-        img.src = avatarUrl;
-        avatar.appendChild(img);
-    }
-    const badge = div("-badge");
-    badge.append(div("-pulse"), avatar, splashRing());
-
-    const title = div("-name");
-    // Uzun adlar da tek satıra sığsın
-    title.style.setProperty("--len", String(Math.max(8, chars.length)));
-    chars.forEach((c, i) => {
-        const span = document.createElement("span");
-        span.textContent = c;
-        // Harflerin toplam gecikmesi ad ne kadar uzun olursa olsun 0,5 sn'yi geçmez
-        span.style.animationDelay = `${Math.round(850 + i * Math.min(45, 500 / chars.length))}ms`;
-        title.appendChild(span);
-    });
-
-    const box = div("-box");
-    box.append(badge, div("-hello", splashGreeting()), title);
-    root.appendChild(box);
-    document.body.appendChild(root);
-    splashEl = root;
-    splashTimer = setTimeout(removeSplash, SPLASH_MS);
-}
-
-function removeSplash() {
-    if (splashTimer) clearTimeout(splashTimer);
-    splashTimer = null;
-    splashEl?.remove();
-    splashEl = null;
-}
+let splashWait: ReturnType<typeof setTimeout> | null = null;
 
 /** Hesap ve sunucu yüklenince, pencere görünürken bir kez gösterir (sunucuda olmayan hesapta hiç göstermez). */
 function waitForSplash() {
     if (splashDone) return;
-    splashTimer = setTimeout(() => {
-        splashTimer = null;
+    splashWait = setTimeout(() => {
+        splashWait = null;
         if (settings.store.welcomeSplash === false) return;
-        const user = UserStore.getCurrentUser();
-        const name = user?.username;
-        if (!name || document.hidden || !GuildStore.getGuild(ONLY_GUILD_ID)) return waitForSplash();
+        if (!UserStore.getCurrentUser()?.username || document.hidden || !GuildStore.getGuild(ONLY_GUILD_ID)) return waitForSplash();
         splashDone = true;
-        let avatar: string | null = null;
-        try { avatar = user.getAvatarURL(undefined, 256) ?? null; } catch { /* baş harf görünür */ }
-        showSplash(name, avatar);
+        playWelcomeSplash();
     }, 1000);
 }
 
@@ -3866,6 +3908,7 @@ export default definePlugin({
         // Eski sürüm "cevapladım" işaretlerini kalıcı saklıyordu; yanlış işaretlerin kaynağı buydu.
         if (Object.keys(settings.store.repliedChannels ?? {}).length) settings.store.repliedChannels = {};
         migrateCloseAfterDefault();
+        migrateUpdateCheckDefault();
         applyTicketTheme();
         installSort();
         loadLocalHO();
@@ -3881,6 +3924,8 @@ export default definePlugin({
     },
 
     stop() {
+        if (splashWait) clearTimeout(splashWait);
+        splashWait = null;
         removeSplash();
         if (tickTimer) clearInterval(tickTimer);
         if (updateTimer) clearInterval(updateTimer);
