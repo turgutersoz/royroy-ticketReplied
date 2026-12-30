@@ -3594,9 +3594,11 @@ function migrateCloseAfterDefault() {
     settings.store.closeAfterDefaultHour = true;
 }
 
-/** Gri ticket, bekleme süresi dolduysa toplu kapatmaya girer. Süre kapanış mesajının saatinden sayılır. */
+/** Gri ticket, bekleme süresi dolduysa toplu kapatmaya girer. Süre yetkilinin kapanış mesajının saatinden sayılır.
+ *  Bot "Ticket Yanıt Bekleniyor / sonlandırılacaktır" attıysa müşteri zaten uzun süre beklenmiştir: hemen hazır. */
 function isCloseReady(r: Result, now = Date.now()) {
     if (!isCloseCandidate(r)) return false;
+    if (r.closedByBot || r.closedBotTag) return true;
     const wait = closeWaitMs();
     if (!wait) return true;
     const ts = r.last?.ts || 0;

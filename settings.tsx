@@ -270,7 +270,7 @@ function CloseAfterSetting() {
         <div className="vc-ticket-replied-closeafter">
             <Heading className={Margins.bottom8}>⏱️ Kapatma beklemesi</Heading>
             <Paragraph className={Margins.bottom8}>
-                Kapanış mesajından (ör. ticketı sonlandırıyorum) sonra bu süre geçmeden Masa’daki 🔒 Kapat o tickete dokunmaz. 0 = bekleme yok. Süre kapanış mesajının saatinden işler; müşteri sonradan yazarsa sıfırlanır.
+                Kapanış mesajından (ör. ticketı sonlandırıyorum) sonra bu süre geçmeden Masa’daki 🔒 Kapat o tickete dokunmaz. 0 = bekleme yok. Süre kapanış mesajının saatinden işler; müşteri sonradan yazarsa sıfırlanır. Botun “Ticket Yanıt Bekleniyor” mesajı atılan ticketlar beklemeden kapatma listesine girer.
             </Paragraph>
             <div className="vc-ticket-replied-closeafter-row">
                 <TextInput

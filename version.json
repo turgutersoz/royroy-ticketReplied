@@ -1,6 +1,6 @@
 {
-    "version": "1.1.22",
-    "notes": "Açılış ekranındaki selam ve mesaj günün saatine göre değişir. Kullanıcı adı ve avatar efektleri ayarlardan resimli seçilir, yazılar düzenlenebilir. Devral sekmesi: müşterisi 30 dk - 1 saat ve 1 saatten uzun bekleyen ticketler ayrı düğmelerle süzülür ve farklı renk/efektle görünür. Devral sekmesinde yetkili şu an bir ses odasındaysa adının altında \"Seste\" etiketi ve oda adı görünür; hepsini devralırken de uyarır. Güncelleme kontrolü varsayılan olarak yalnızca Discord açılışında yapılır; aralık ayarlardan açılabilir.",
+    "version": "1.1.23",
+    "notes": "Botun \"Ticket Yanıt Bekleniyor / sonlandırılacaktır\" mesajı atılan ticketlar kapatma beklemesine takılmaz, doğrudan 🔒 Kapat listesine girer. Yetkilinin yazdığı kapanış mesajlarında bekleme süresi aynen geçerlidir.",
     "files": [
         "index.tsx",
         "settings.tsx",
